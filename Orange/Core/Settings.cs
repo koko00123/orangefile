@@ -10,6 +10,12 @@ public enum OutputMode { NextToOriginal, Folder }
 /// <summary>How desktop boxes are drawn: behind the icons (wallpaper layer) or as a frame with a hole.</summary>
 public enum DesktopRenderMode { Wallpaper, Frame }
 
+/// <summary>Island shape: a notch hanging from the top edge, or a floating pill.</summary>
+public enum IslandStyle { Notch, Pill }
+
+/// <summary>How fast the island opens and closes.</summary>
+public enum IslandSpeed { Slow, Normal, Fast }
+
 /// <summary>What happens to boxes whose monitor is not connected.</summary>
 public enum DesktopOrphanBoxes { Hide, MoveToPrimary }
 
@@ -45,6 +51,18 @@ public sealed class Settings
     public string DesktopEditHotkey { get; set; } = "Ctrl+Alt+D";
     /// <summary>Hides/shows every desktop icon and box. Empty = no shortcut (tray menu only).</summary>
     public string DesktopHideHotkey { get; set; } = "";
+
+    // Dynamic island (off by default): activities from other apps via the local Island API, and media
+    public bool IslandEnabled { get; set; } = false;
+    public bool IslandMedia { get; set; } = true;
+    public IslandStyle IslandStyle { get; set; } = IslandStyle.Notch;
+    public bool IslandPrimaryOnly { get; set; } = false;
+    public bool IslandHideFullscreen { get; set; } = true;
+    /// <summary>Island size, 0.8–1.4 (1 = 100 %).</summary>
+    public double IslandScale { get; set; } = 1.0;
+    public IslandSpeed IslandSpeed { get; set; } = IslandSpeed.Normal;
+    /// <summary>Loopback port of the Island API (docs/island/API.md).</summary>
+    public int IslandPort { get; set; } = 47815;
 
     // Phone sharing ("AirDrop" over Wi-Fi)
     public bool PhoneSharing { get; set; } = true;
@@ -119,6 +137,8 @@ public sealed class Settings
         s.WheelScale = Math.Clamp(s.WheelScale, 0.5, 1.2);
         s.ImageQuality = Math.Clamp(s.ImageQuality, 40, 100);
         if (s.PhonePort is < 1024 or > 65535) s.PhonePort = 8765;
+        if (s.IslandPort is < 1024 or > 65535) s.IslandPort = 47815;
+        s.IslandScale = Math.Clamp(s.IslandScale, 0.8, 1.4);
         // The secret key in the QR code. Generated once; "New key" in the pairing window replaces it.
         if (s.PhoneToken.Length < 16) s.PhoneToken = NewToken();
         if (!Loc.Languages.ContainsKey(s.Language)) s.Language = "en";

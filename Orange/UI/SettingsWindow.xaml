@@ -191,6 +191,44 @@
             </StackPanel>
         </Border>
 
+        <!-- Dynamic island -->
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock x:Name="IslandHeader" Style="{StaticResource Header}" Text="Dynamic island" />
+                <CheckBox x:Name="IslandBox" Content="Show the island at the top of every monitor" />
+                <TextBlock x:Name="IslandNote" Text="Apps can show timers and buttons in it, and it shows what is playing."
+                           Foreground="#6B6B73" TextWrapping="Wrap" Margin="20,0,0,4" />
+                <StackPanel x:Name="IslandOptions" Margin="20,2,0,0">
+                    <CheckBox x:Name="IslandMediaBox" Content="Show the song that is playing" />
+                    <CheckBox x:Name="IslandPrimaryBox" Content="Only on the main monitor" Margin="0,4,0,0" />
+                    <CheckBox x:Name="IslandFullscreenBox" Content="Hide it when an app is full screen" Margin="0,4,0,0" />
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="IslandStyleLabel" Text="Shape" VerticalAlignment="Center" />
+                        <ComboBox x:Name="IslandStyleBox" Grid.Column="1" />
+                    </Grid>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130" /><ColumnDefinition /><ColumnDefinition Width="50" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="IslandSizeLabel" Text="Size" VerticalAlignment="Center" />
+                        <Slider x:Name="IslandSizeSlider" Grid.Column="1" Minimum="80" Maximum="140" TickFrequency="5"
+                                IsSnapToTickEnabled="True" VerticalAlignment="Center" />
+                        <TextBlock x:Name="IslandSizeValue" Grid.Column="2" Text="100 %" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="IslandSpeedLabel" Text="Animation speed" VerticalAlignment="Center" />
+                        <ComboBox x:Name="IslandSpeedBox" Grid.Column="1" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Updates -->
         <Border Style="{StaticResource Card}">
             <StackPanel>

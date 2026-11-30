@@ -27,6 +27,15 @@ public static class Loc
     {
         ["es"] = new()
         {
+            // Dynamic island
+            ["Dynamic island"] = "Isla dinámica", ["Show the island at the top of every monitor"] = "Mostrar la isla arriba en cada monitor",
+            ["Apps can show timers and buttons in it, and it shows what is playing."] = "Las apps pueden mostrar en ella temporizadores y botones, y muestra lo que está sonando.",
+            ["Show the song that is playing"] = "Mostrar la canción que está sonando",
+            ["Sure? Click again"] = "¿Seguro? Pulsa otra vez", ["Checklist"] = "Lista", ["Jump to this point"] = "Ir a este punto",
+            ["Now playing"] = "Sonando", ["Paused"] = "En pausa", ["Only on the main monitor"] = "Solo en el monitor principal",
+            ["Hide it when an app is full screen"] = "Ocultarla cuando una app esté en pantalla completa", ["Shape"] = "Forma",
+            ["Notch (from the top edge)"] = "Notch (sale del borde superior)", ["Pill (floating)"] = "Píldora (flotante)",
+            ["Animation speed"] = "Velocidad de la animación", ["Slow"] = "Lenta", ["Normal"] = "Normal", ["Fast"] = "Rápida",
             // Wheel
             ["Convert"] = "Convertir", ["Tools"] = "Herramientas", ["Actions"] = "Acciones",
             ["Cancel"] = "Cancelar", ["move over the wheel"] = "pasa sobre la rueda",
@@ -206,6 +215,15 @@ public static class Loc
 
         ["pt"] = new()
         {
+            // Dynamic island
+            ["Dynamic island"] = "Ilha dinâmica", ["Show the island at the top of every monitor"] = "Mostrar a ilha no topo de cada monitor",
+            ["Apps can show timers and buttons in it, and it shows what is playing."] = "Os apps podem mostrar nela temporizadores e botões, e ela mostra o que está tocando.",
+            ["Show the song that is playing"] = "Mostrar a música que está tocando",
+            ["Sure? Click again"] = "Certeza? Clique de novo", ["Checklist"] = "Lista", ["Jump to this point"] = "Ir para este ponto",
+            ["Now playing"] = "Tocando", ["Paused"] = "Pausado", ["Only on the main monitor"] = "Só no monitor principal",
+            ["Hide it when an app is full screen"] = "Ocultá-la quando um app estiver em tela cheia", ["Shape"] = "Forma",
+            ["Notch (from the top edge)"] = "Notch (sai da borda superior)", ["Pill (floating)"] = "Pílula (flutuante)",
+            ["Animation speed"] = "Velocidade da animação", ["Slow"] = "Lenta", ["Normal"] = "Normal", ["Fast"] = "Rápida",
             // Wheel
             ["Convert"] = "Converter", ["Tools"] = "Ferramentas", ["Actions"] = "Ações",
             ["Cancel"] = "Cancelar", ["move over the wheel"] = "passe sobre a roda",

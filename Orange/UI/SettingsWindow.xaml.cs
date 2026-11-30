@@ -74,6 +74,16 @@ public partial class SettingsWindow : Window
         EditHotkeyBox.TextChanged += (_, _) => CheckKeys();
         HideHotkeyBox.TextChanged += (_, _) => CheckKeys();
 
+        IslandBox.IsChecked = s.IslandEnabled;
+        IslandMediaBox.IsChecked = s.IslandMedia;
+        IslandPrimaryBox.IsChecked = s.IslandPrimaryOnly;
+        IslandFullscreenBox.IsChecked = s.IslandHideFullscreen;
+        IslandOptions.IsEnabled = s.IslandEnabled;
+        IslandSizeSlider.ValueChanged += (_, e) => IslandSizeValue.Text = $"{e.NewValue:0} %";
+        IslandSizeSlider.Value = Math.Round(s.IslandScale * 100);
+        IslandBox.Checked += (_, _) => IslandOptions.IsEnabled = true;
+        IslandBox.Unchecked += (_, _) => IslandOptions.IsEnabled = false;
+
         VersionText.Text = $"Orange {AppUpdater.Current}";
         AutoUpdateBox.IsChecked = s.AutoCheckUpdates;
         CheckNowButton.Click += CheckNowClick;
@@ -127,6 +137,21 @@ public partial class SettingsWindow : Window
         int orphan = OrphanBox.SelectedIndex >= 0 ? OrphanBox.SelectedIndex : (int)Settings.Current.DesktopOrphanBoxes;
         OrphanBox.ItemsSource = new[] { T("Hide them"), T("Show on the main monitor") };
         OrphanBox.SelectedIndex = orphan;
+        IslandHeader.Text = T("Dynamic island");
+        IslandBox.Content = T("Show the island at the top of every monitor");
+        IslandNote.Text = T("Apps can show timers and buttons in it, and it shows what is playing.");
+        IslandMediaBox.Content = T("Show the song that is playing");
+        IslandPrimaryBox.Content = T("Only on the main monitor");
+        IslandFullscreenBox.Content = T("Hide it when an app is full screen");
+        IslandStyleLabel.Text = T("Shape");
+        int shape = IslandStyleBox.SelectedIndex >= 0 ? IslandStyleBox.SelectedIndex : (int)Settings.Current.IslandStyle;
+        IslandStyleBox.ItemsSource = new[] { T("Notch (from the top edge)"), T("Pill (floating)") };
+        IslandStyleBox.SelectedIndex = shape;
+        IslandSizeLabel.Text = T("Size");
+        IslandSpeedLabel.Text = T("Animation speed");
+        int speed = IslandSpeedBox.SelectedIndex >= 0 ? IslandSpeedBox.SelectedIndex : (int)Settings.Current.IslandSpeed;
+        IslandSpeedBox.ItemsSource = new[] { T("Slow"), T("Normal"), T("Fast") };
+        IslandSpeedBox.SelectedIndex = speed;
         EnginesHeader.Text = T("Engines");
         UpdatesHeader.Text = T("Updates");
         AutoUpdateBox.Content = T("Check for new versions automatically");
@@ -327,7 +352,18 @@ public partial class SettingsWindow : Window
         bool desktopChanged = s.DesktopModuleEnabled != old.DesktopModuleEnabled || s.DesktopRenderMode != old.DesktopRenderMode
             || s.DesktopOrphanBoxes != old.DesktopOrphanBoxes || s.DesktopEditHotkey != old.DesktopEditHotkey
             || s.DesktopHideHotkey != old.DesktopHideHotkey;
+        s.IslandEnabled = IslandBox.IsChecked == true;
+        s.IslandMedia = IslandMediaBox.IsChecked == true;
+        s.IslandPrimaryOnly = IslandPrimaryBox.IsChecked == true;
+        s.IslandHideFullscreen = IslandFullscreenBox.IsChecked == true;
+        s.IslandStyle = (IslandStyle)Math.Max(0, IslandStyleBox.SelectedIndex);
+        s.IslandScale = IslandSizeSlider.Value / 100;
+        s.IslandSpeed = (IslandSpeed)Math.Max(0, IslandSpeedBox.SelectedIndex);
+        bool islandChanged = s.IslandEnabled != old.IslandEnabled || s.IslandMedia != old.IslandMedia || s.IslandPrimaryOnly != old.IslandPrimaryOnly
+            || s.IslandHideFullscreen != old.IslandHideFullscreen || s.IslandStyle != old.IslandStyle
+            || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed;
         Settings.Save(s);
+        if (islandChanged) App.Instance.RestartIslandModule();
         if (phoneChanged) _ = Orange.Core.Share.PhoneBridge.RestartAsync(); // starts or stops the server
         if (desktopChanged) App.Instance.RestartDesktopModule();             // starts, stops or redraws the boxes
 

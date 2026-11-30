@@ -17,6 +17,7 @@ public partial class App : Application
     private Orange.UI.Desktop.EditSession? _desktopEdit;
     private Orange.UI.Desktop.HotkeyWindow? _desktopHotkey;
     private Orange.UI.Desktop.DesktopEvents? _desktopEvents;
+    private Orange.UI.Island.IslandModule? _island;
 
     public static App Instance => (App)Current;
 
@@ -59,6 +60,7 @@ public partial class App : Application
 
         // Try the Desktop module for one run without saving the setting.
         if (e.Args.Contains("--desktop")) Settings.Current.DesktopModuleEnabled = true;
+        if (e.Args.Contains("--island")) Settings.Current.IslandEnabled = true;
 
         _singleInstance = new Mutex(true, "Orange.SingleInstance", out bool isFirst);
         if (!isFirst)
@@ -86,6 +88,7 @@ public partial class App : Application
 
         CreateTray();
         StartDesktopModule();
+        StartIslandModule();
         Settings.Changed += BuildTrayMenu; // new language → new menu texts
         _ = Orange.Core.Share.PhoneBridge.StartAsync();
         AppUpdater.AvailableChanged += () => Dispatcher.BeginInvoke(BuildTrayMenu);
@@ -131,6 +134,31 @@ public partial class App : Application
         _desktopEvents?.Dispose();
         _desktop.Dispose();
         (_desktopHotkey, _desktopEvents, _desktop) = (null, null, null);
+    }
+
+    /// <summary>Dynamic island (off by default). Failures are logged; the rest of Orange keeps working.</summary>
+    private void StartIslandModule()
+    {
+        if (!Settings.Current.IslandEnabled) return;
+        try
+        {
+            _island = new Orange.UI.Island.IslandModule(Dispatcher);
+            _island.Start();
+        }
+        catch (Exception ex)
+        {
+            JobRunner.Log($"Island: could not start: {ex}");
+            _island?.Dispose();
+            _island = null;
+        }
+    }
+
+    /// <summary>Applies the island settings (Settings window).</summary>
+    public void RestartIslandModule()
+    {
+        try { _island?.Dispose(); } catch (Exception ex) { JobRunner.Log($"Island: could not stop cleanly: {ex.Message}"); }
+        _island = null;
+        StartIslandModule();
     }
 
     /// <summary>Applies the Desktop settings (Settings window): starts, stops or restarts the module.</summary>
@@ -395,6 +423,7 @@ public partial class App : Application
         _desktopHotkey?.Dispose();
         _desktopEvents?.Dispose();
         _desktop?.Dispose();
+        _island?.Dispose();
         // Off the UI thread: waiting here for a task that needs the UI thread would deadlock.
         Task.Run(Orange.Core.Share.PhoneBridge.StopAsync).Wait(2000);
         if (_tray != null)
