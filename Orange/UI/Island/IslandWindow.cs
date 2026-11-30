@@ -205,6 +205,7 @@ internal sealed class IslandWindow : Window
         BuildTabs(showTabs ? tabs : []);
 
         FrameworkElement el = _open ? BuildOpen() : idle ? new Border { Width = IdleW, Height = IdleH } : BuildCollapsed();
+        RunTickers(); // clocks get their text before measuring, or the shape is sized without them
         el.Measure(new Size(AreaW - 2 * Ear, double.PositiveInfinity));
         var size = new Size(Math.Ceiling(el.DesiredSize.Width), Math.Max(_open ? 60 : idle ? IdleH : CollapsedH, Math.Ceiling(el.DesiredSize.Height)));
         size.Height = Math.Min(size.Height, AreaH - 12 - (showTabs ? TabsH : 0));
@@ -271,6 +272,15 @@ internal sealed class IslandWindow : Window
             var dot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(dot);
             if (a.Title.Length > 0) row.Children.Add(Label(a.Title, 12.5, Text, maxWidth: both ? 150 : 220, margin: new Thickness(0, 0, 10, 0)));
+            if (a.Timer is { Total: > 0 } rt)
+            {
+                // Timer with a length: a ring that empties as the time runs out replaces the dot.
+                row.Children.Remove(dot);
+                var (ring, set) = LiveRing(16, 2.5);
+                ring.Margin = new Thickness(0, 0, 9, 0);
+                row.Children.Insert(row.Children.Count - (a.Title.Length > 0 ? 1 : 0), ring);
+                _tickers.Add(now => { double s = rt.SecondsAt(now); set(s < 0 ? 1 : LeftFraction(rt, now), RingBrush(a, s)); });
+            }
             if (a.Timer is { } t)
             {
                 var clock = Label("", 14, Text, bold: true);
@@ -504,24 +514,43 @@ internal sealed class IslandWindow : Window
     /// <summary>A ring filled clockwise from the top by <paramref name="fraction"/>, with optional text inside.</summary>
     private static FrameworkElement Ring(double fraction, Brush color, double size, double thick, string? center, Thickness Margin = default)
     {
-        var g = new Grid { Width = size, Height = size, Margin = Margin, VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(new Ellipse { Stroke = Track, StrokeThickness = thick });
-        fraction = Math.Clamp(fraction, 0, 1);
-        double r = (size - thick) / 2, c = size / 2;
-        if (fraction >= 0.999) g.Children.Add(new Ellipse { Stroke = color, StrokeThickness = thick });
-        else if (fraction > 0.001)
-        {
-            double a = fraction * 2 * Math.PI;
-            var end = new Point(c + r * Math.Sin(a), c - r * Math.Cos(a));
-            var fig = new PathFigure { StartPoint = new Point(c, c - r), IsClosed = false };
-            fig.Segments.Add(new ArcSegment(end, new Size(r, r), 0, fraction > 0.5, SweepDirection.Clockwise, true));
-            g.Children.Add(new System.Windows.Shapes.Path { Stroke = color, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                Data = new PathGeometry { Figures = { fig } } });
-        }
+        var (g, set) = LiveRing(size, thick);
+        g.Margin = Margin;
+        set(fraction, color);
         if (center is not null)
             g.Children.Add(new TextBlock { Text = center, FontSize = size * 0.3, FontWeight = FontWeights.SemiBold, Foreground = Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         return g;
     }
+
+    /// <summary>A ring whose fill (0..1, clockwise from the top) and color can change on every tick.</summary>
+    private static (Grid Ring, Action<double, Brush> Set) LiveRing(double size, double thick)
+    {
+        var g = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        g.Children.Add(new Ellipse { Stroke = Track, StrokeThickness = thick });
+        var arc = new System.Windows.Shapes.Path { StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+        var full = new Ellipse { StrokeThickness = thick, Visibility = Visibility.Collapsed };
+        g.Children.Add(arc);
+        g.Children.Add(full);
+        double r = (size - thick) / 2, c = size / 2;
+        return (g, (fraction, color) =>
+        {
+            fraction = Math.Clamp(fraction, 0, 1);
+            arc.Stroke = full.Stroke = color;
+            full.Visibility = fraction >= 0.999 ? Visibility.Visible : Visibility.Collapsed;
+            if (fraction >= 0.999 || fraction <= 0.001) { arc.Data = null; return; }
+            double a = fraction * 2 * Math.PI;
+            var fig = new PathFigure { StartPoint = new Point(c, c - r), IsClosed = false };
+            fig.Segments.Add(new ArcSegment(new Point(c + r * Math.Sin(a), c - r * Math.Cos(a)), new Size(r, r), 0, fraction > 0.5, SweepDirection.Clockwise, true));
+            arc.Data = new PathGeometry { Figures = { fig } };
+        });
+    }
+
+    /// <summary>How much of a timer's time is left, 0..1 (full when it has no length; full red past zero is set by the caller).</summary>
+    private static double LeftFraction(IslandTimer t, double now) => 1 - (t.ProgressAt(now) ?? 0);
+
+    /// <summary>The ring's color: grey paused, red past the estimate, else the activity's color.</summary>
+    private static Brush RingBrush(IslandActivity a, double seconds) =>
+        a.Timer is { Running: false } ? Grey : seconds < 0 ? Red : Accent(a.Accent, Blue);
 
     private FrameworkElement BuildPanelTab(IslandPanel panel)
     {
@@ -660,13 +689,20 @@ internal sealed class IslandWindow : Window
                 MaxHeight = 44, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) });
         if (a.Timer is { } t)
         {
-            var clock = Label("", 36, Text, bold: true, margin: new Thickness(0, 2, 0, 0));
-            p.Children.Add(clock);
-            Border? fill = null;
+            var clock = Label("", 36, Text, bold: true);
+            Action<double, Brush>? setRing = null;
             if (t.Total is > 0)
             {
-                fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Accent(a.Accent, Blue), HorizontalAlignment = HorizontalAlignment.Left };
-                p.Children.Add(new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Track, Width = Inner, Margin = new Thickness(0, 4, 0, 10), Child = fill });
+                // A ring that empties as the time runs out, beside the clock (full and red past the estimate).
+                var (ring, set) = LiveRing(52, 6);
+                ring.Margin = new Thickness(0, 0, 14, 0);
+                setRing = set;
+                p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 10), Children = { ring, clock } });
+            }
+            else
+            {
+                clock.Margin = new Thickness(0, 2, 0, 0);
+                p.Children.Add(clock);
             }
             _tickers.Add(now =>
             {
@@ -675,7 +711,7 @@ internal sealed class IslandWindow : Window
                 clock.Foreground = s < 0 ? Red : Text;
                 clock.Opacity = t.Running ? 1 : 0.5;
                 dot.Fill = DotBrush(a, s);
-                if (fill is not null) fill.Width = Inner * (t.ProgressAt(now) ?? 0);
+                setRing?.Invoke(s < 0 ? 1 : LeftFraction(t, now), RingBrush(a, s));
             });
         }
         if (a.Actions is { Count: > 0 })
