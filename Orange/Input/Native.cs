@@ -246,6 +246,8 @@ internal static class Native
     // Foreground / full-screen detection (island). Out-of-context WinEvent hooks run on the thread that set them.
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_OBJECT_LOCATIONCHANGE = 0x800B, WINEVENT_OUTOFCONTEXT = 0;
     public const int OBJID_WINDOW = 0;
+    // A window becomes visible without being shown again (how Windows pops its notification toasts).
+    public const uint EVENT_OBJECT_UNCLOAKED = 0x8018;
 
     public delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
 

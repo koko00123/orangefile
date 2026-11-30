@@ -55,6 +55,43 @@ It also shows the song playing in Windows' media controls; that part needs no AP
 Call it again with `after` set to the returned `seq`. If Orange restarted, `seq` starts over: when the returned
 `seq` is lower than the one you sent, use it from then on.
 
+## Add a tab (panel)
+
+Apps can add a tab to the bar under the open island (downloads, tasks, calendar…). Up to 4 panels per app.
+
+`PUT /island/v1/apps/{app}/panels/{id}` → `204` · `DELETE /island/v1/apps/{app}/panels/{id}` → `204`
+
+```json
+{
+  "title": "Downloads",
+  "icon": "download",
+  "accent": "#4A8FE7",
+  "badge": 1,
+  "live": { "text": "video.mp4", "progress": 0.42 },
+  "sections": [
+    { "title": "In progress", "rows": [
+      { "id": "17", "title": "video.mp4", "subtitle": "12 MB / 80 MB · 3.1 MB/s", "progress": 0.15,
+        "actions": [ { "id": "pause", "label": "Pause" }, { "id": "cancel", "label": "✕", "confirm": true } ] }
+    ] },
+    { "title": "Today", "rows": [ { "id": "t1", "title": "Call the bank", "subtitle": "10:00", "done": false } ] }
+  ],
+  "empty": "No downloads",
+  "actions": [ { "id": "clear", "label": "Clear list" } ],
+  "ttl": 600
+}
+```
+
+- `icon`: `download`, `tasks`, `calendar`, `note`, `timer`, `star`, `bell`, `music` (anything else: a generic icon).
+- `badge`: a small number on the tab. `live`: shown in the collapsed island while set (`progress` 0–1 draws a ring).
+- A row with `done` has a checkbox; `progress` (0–1) draws a bar under it. Up to 4 sections, 40 rows each, 3 buttons per row.
+- `ttl` (seconds, 5–86400, default 600): like activities, re-send before it runs out.
+- Clicks arrive through the same events long-poll, with `activity` = the panel id: a row button gives
+  `action` + `item` (the row id), a checkbox gives `item` + `done`, a button under the rows gives `action` only.
+- The user can hide any tab in Settings → Dynamic island.
+
+Browser extensions may call the API (their `Origin` is `chrome-extension://…` or `moz-extension://…`); web pages may
+not. See `extensions/vivaldi-downloads` for an example.
+
 ## Check that the island is there
 
 `GET /island/v1` → `{ "name": "Orange Island", "version": 1 }`

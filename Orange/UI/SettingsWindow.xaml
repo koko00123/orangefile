@@ -202,6 +202,16 @@
                     <CheckBox x:Name="IslandMediaBox" Content="Show the song that is playing" />
                     <CheckBox x:Name="IslandPrimaryBox" Content="Only on the main monitor" Margin="0,4,0,0" />
                     <CheckBox x:Name="IslandFullscreenBox" Content="Hide it when an app is full screen" Margin="0,4,0,0" />
+                    <CheckBox x:Name="IslandNotifyBox" Content="Show Windows notifications" Margin="0,4,0,0" />
+                    <StackPanel x:Name="IslandNotifyOptions" Margin="20,4,0,0">
+                        <TextBlock x:Name="IslandNotifyAppsLabel" Text="Only from these apps (comma-separated; empty = all):" Foreground="#6B6B73" TextWrapping="Wrap" />
+                        <TextBox x:Name="IslandNotifyAppsBox" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <CheckBox x:Name="IslandAiBox" Content="AI usage tab (Claude)" Margin="0,4,0,0" />
+                    <TextBlock x:Name="IslandAiNote" Text="Reads Claude Code's sign-in on this PC, only when the tab is opened."
+                               Foreground="#6B6B73" TextWrapping="Wrap" Margin="20,0,0,0" />
+                    <TextBlock x:Name="IslandTabsLabel" Text="Tabs under the open island:" Margin="0,8,0,2" />
+                    <WrapPanel x:Name="IslandTabsPanel" Margin="20,0,0,0" />
                     <Grid Style="{StaticResource Row}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition /><ColumnDefinition Width="Auto" />

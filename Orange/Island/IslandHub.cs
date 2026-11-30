@@ -7,9 +7,10 @@ namespace Orange.Island;
 /// </summary>
 public sealed class IslandHub : IDisposable
 {
-    private const int MaxActivitiesPerApp = 4;
+    private const int MaxActivitiesPerApp = 4, MaxPanelsPerApp = 4;
     private readonly object _lock = new();
     private readonly Dictionary<string, IslandActivity> _items = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IslandPanel> _panels = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<IslandEvent>> _events = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TaskCompletionSource> _waiters = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Threading.Timer _expiry;
@@ -25,6 +26,38 @@ public sealed class IslandHub : IDisposable
     public IReadOnlyList<IslandActivity> Snapshot()
     {
         lock (_lock) return _items.Values.OrderBy(a => a.App).ThenBy(a => a.Id).ToList();
+    }
+
+    public IReadOnlyList<IslandPanel> Panels()
+    {
+        lock (_lock) return _panels.Values.OrderBy(p => p.App).ThenBy(p => p.Id).ToList();
+    }
+
+    public bool SetPanel(string app, IslandPanel p)
+    {
+        p.App = app;
+        p.Ttl = Math.Clamp(p.Ttl, 5, 86400);
+        p.ExpiresUtc = DateTime.UtcNow.AddSeconds(p.Ttl);
+        lock (_lock)
+        {
+            if (!_panels.ContainsKey(Key(app, p.Id)) && _panels.Values.Count(x => x.App.Equals(app, StringComparison.OrdinalIgnoreCase)) >= MaxPanelsPerApp)
+                return false;
+            _panels[Key(app, p.Id)] = p;
+            ScheduleExpiry();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    public void RemovePanel(string app, string id)
+    {
+        bool removed;
+        lock (_lock)
+        {
+            removed = _panels.Remove(Key(app, id));
+            ScheduleExpiry();
+        }
+        if (removed) Changed?.Invoke();
     }
 
     public bool Set(string app, IslandActivity a)
@@ -55,14 +88,16 @@ public sealed class IslandHub : IDisposable
     }
 
     /// <summary>A click in the island: queued for the app and wakes up its long-poll.</summary>
-    public void Send(IslandActivity a, string? action, string? item = null, bool? done = null)
+    public void Send(IslandActivity a, string? action, string? item = null, bool? done = null) => Send(a.App, a.Id, action, item, done);
+
+    public void Send(string app, string id, string? action, string? item = null, bool? done = null)
     {
         lock (_lock)
         {
-            if (!_events.TryGetValue(a.App, out var list)) _events[a.App] = list = [];
-            list.Add(new IslandEvent(++_seq, a.Id, action, item, done));
+            if (!_events.TryGetValue(app, out var list)) _events[app] = list = [];
+            list.Add(new IslandEvent(++_seq, id, action, item, done));
             if (list.Count > 50) list.RemoveRange(0, list.Count - 50);
-            if (_waiters.Remove(a.App, out var w)) w.TrySetResult();
+            if (_waiters.Remove(app, out var w)) w.TrySetResult();
         }
     }
 
@@ -86,8 +121,8 @@ public sealed class IslandHub : IDisposable
 
     private void ScheduleExpiry()
     {
-        if (_items.Count == 0) { _expiry.Change(Timeout.Infinite, Timeout.Infinite); return; }
-        var next = _items.Values.Min(a => a.ExpiresUtc) - DateTime.UtcNow;
+        if (_items.Count == 0 && _panels.Count == 0) { _expiry.Change(Timeout.Infinite, Timeout.Infinite); return; }
+        var next = _items.Values.Select(a => a.ExpiresUtc).Concat(_panels.Values.Select(p => p.ExpiresUtc)).Min() - DateTime.UtcNow;
         _expiry.Change(next < TimeSpan.Zero ? TimeSpan.Zero : next + TimeSpan.FromMilliseconds(50), Timeout.InfiniteTimeSpan);
     }
 
@@ -98,6 +133,8 @@ public sealed class IslandHub : IDisposable
         {
             foreach (var k in _items.Where(p => p.Value.ExpiresUtc <= DateTime.UtcNow).Select(p => p.Key).ToList())
                 removed |= _items.Remove(k);
+            foreach (var k in _panels.Where(p => p.Value.ExpiresUtc <= DateTime.UtcNow).Select(p => p.Key).ToList())
+                removed |= _panels.Remove(k);
             ScheduleExpiry();
         }
         if (removed) Changed?.Invoke();

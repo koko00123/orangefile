@@ -1,0 +1,19 @@
+{
+  "name": { "message": "Ilha do Orange: downloads" },
+  "description": { "message": "Mostra os downloads do navegador na ilha dinâmica do Orange, com pausar, cancelar e abrir." },
+  "tab": { "message": "Downloads" },
+  "inProgress": { "message": "Em andamento" },
+  "recent": { "message": "Recentes" },
+  "empty": { "message": "Sem downloads" },
+  "paused": { "message": "Pausado" },
+  "done": { "message": "Concluído" },
+  "failed": { "message": "Falhou" },
+  "canceled": { "message": "Cancelado" },
+  "left": { "message": "faltam $T$", "placeholders": { "t": { "content": "$1" } } },
+  "pause": { "message": "Pausar" },
+  "resume": { "message": "Continuar" },
+  "cancel": { "message": "Cancelar" },
+  "open": { "message": "Abrir" },
+  "folder": { "message": "Pasta" },
+  "clear": { "message": "Limpar lista" }
+}

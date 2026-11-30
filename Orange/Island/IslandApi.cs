@@ -13,6 +13,8 @@ namespace Orange.Island;
 /// Local HTTP API so other apps can show activities in the island (docs/island/API.md).
 /// Loopback only. Web pages are refused (no Origin header allowed, and a custom header is required,
 /// which a browser can't send cross-site without a CORS preflight this server never answers).
+/// Browser extensions are let in: their Origin is chrome-extension:// or moz-extension://, which no web page can
+/// send, and they still need the custom header (the Vivaldi downloads extension uses this).
 /// </summary>
 public sealed partial class IslandApi
 {
@@ -41,7 +43,7 @@ public sealed partial class IslandApi
 
             app.Use(async (ctx, next) =>
             {
-                if (ctx.Request.Headers.ContainsKey("Origin") || !ctx.Request.Headers.ContainsKey(Header))
+                if (!OriginAllowed(ctx.Request.Headers.Origin.ToString()) || !ctx.Request.Headers.ContainsKey(Header))
                 {
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
@@ -72,6 +74,22 @@ public sealed partial class IslandApi
                 return Results.NoContent();
             });
 
+            app.MapPut("/island/v1/apps/{app}/panels/{id}", async (string app, string id, HttpRequest req) =>
+            {
+                if (!Name().IsMatch(app) || !Name().IsMatch(id)) return Results.BadRequest();
+                var p = await JsonSerializer.DeserializeAsync<IslandPanel>(req.Body, Json);
+                if (p is null) return Results.BadRequest();
+                p.Id = id;
+                Trim(p);
+                return _hub.SetPanel(app, p) ? Results.NoContent() : Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            });
+
+            app.MapDelete("/island/v1/apps/{app}/panels/{id}", (string app, string id) =>
+            {
+                _hub.RemovePanel(app, id);
+                return Results.NoContent();
+            });
+
             // Long-poll: waits up to 25 s for clicks in the island.
             app.MapGet("/island/v1/apps/{app}/events", async (string app, long? after, HttpContext ctx) =>
             {
@@ -96,10 +114,36 @@ public sealed partial class IslandApi
         _server = null;
     }
 
+    private static bool OriginAllowed(string origin) =>
+        origin.Length == 0 || origin.StartsWith("chrome-extension://", StringComparison.Ordinal) || origin.StartsWith("moz-extension://", StringComparison.Ordinal);
+
+    private static string Cut(string? s, int n) => s is null ? "" : s.Length <= n ? s : s[..n];
+
+    private static void Trim(IslandPanel p)
+    {
+        p.Title = Cut(p.Title, 40);
+        p.Empty = p.Empty is null ? null : Cut(p.Empty, 200);
+        p.Badge = p.Badge is { } b ? Math.Clamp(b, 0, 999) : null;
+        if (p.Live is { } l) { l.Text = Cut(l.Text, 80); l.Progress = l.Progress is { } x ? Math.Clamp(x, 0, 1) : null; }
+        p.Actions = p.Actions?.Take(4).Select(x => { x.Label = Cut(x.Label, 30); return x; }).ToList();
+        p.Sections = p.Sections?.Take(4).Select(s =>
+        {
+            s.Title = s.Title is null ? null : Cut(s.Title, 60);
+            s.Rows = s.Rows?.Take(40).Select(r =>
+            {
+                r.Title = Cut(r.Title, 200);
+                r.Subtitle = r.Subtitle is null ? null : Cut(r.Subtitle, 120);
+                r.Progress = r.Progress is { } x ? Math.Clamp(x, 0, 1) : null;
+                r.Actions = r.Actions?.Take(3).Select(x => { x.Label = Cut(x.Label, 20); return x; }).ToList();
+                return r;
+            }).ToList();
+            return s;
+        }).ToList();
+    }
+
     // Keeps a misbehaving app from filling the screen.
     private static void Trim(IslandActivity a)
     {
-        static string Cut(string? s, int n) => s is null ? "" : s.Length <= n ? s : s[..n];
         a.Title = Cut(a.Title, 200);
         a.Subtitle = a.Subtitle is null ? null : Cut(a.Subtitle, 80);
         a.Notes = a.Notes is null ? null : Cut(a.Notes, 2000);

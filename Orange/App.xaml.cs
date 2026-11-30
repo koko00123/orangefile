@@ -153,6 +153,13 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Panels apps have published in the island, for the Settings tab list: key and "App · Title".</summary>
+    public IReadOnlyList<(string Key, string Title)> IslandPanelTabs() =>
+        _island?.Hub.Panels().Select(p => (p.Key, p.App + " · " + (p.Title.Length > 0 ? p.Title : p.Id))).ToList() ?? [];
+
+    /// <summary>Redraws the island after a tab setting changed, keeping what apps have sent.</summary>
+    public void RefreshIsland() => _island?.Refresh();
+
     /// <summary>Applies the island settings (Settings window).</summary>
     public void RestartIslandModule()
     {
@@ -413,6 +420,7 @@ public partial class App : Application
     public void Notify(string title, string text, bool error = false, bool force = false, Action? onClick = null)
     {
         if (!error && !force && !Settings.Current.Notifications) return;
+        if (_island?.TryNotify(title, text, onClick) == true) return; // shown in the island instead
         _balloonClick = onClick;
         _tray?.ShowBalloonTip(3000, title, text, error ? Forms.ToolTipIcon.Error : Forms.ToolTipIcon.Info);
     }

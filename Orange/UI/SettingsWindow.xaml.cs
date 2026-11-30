@@ -78,6 +78,13 @@ public partial class SettingsWindow : Window
         IslandMediaBox.IsChecked = s.IslandMedia;
         IslandPrimaryBox.IsChecked = s.IslandPrimaryOnly;
         IslandFullscreenBox.IsChecked = s.IslandHideFullscreen;
+        IslandNotifyBox.IsChecked = s.IslandNotifications;
+        IslandNotifyAppsBox.Text = string.Join(", ", s.IslandNotifyApps);
+        IslandNotifyOptions.IsEnabled = s.IslandNotifications;
+        IslandAiBox.IsChecked = s.IslandAiUsage;
+        FillIslandTabs(s);
+        IslandNotifyBox.Checked += (_, _) => IslandNotifyOptions.IsEnabled = true;
+        IslandNotifyBox.Unchecked += (_, _) => IslandNotifyOptions.IsEnabled = false;
         IslandOptions.IsEnabled = s.IslandEnabled;
         IslandSizeSlider.ValueChanged += (_, e) => IslandSizeValue.Text = $"{e.NewValue:0} %";
         IslandSizeSlider.Value = Math.Round(s.IslandScale * 100);
@@ -143,6 +150,13 @@ public partial class SettingsWindow : Window
         IslandMediaBox.Content = T("Show the song that is playing");
         IslandPrimaryBox.Content = T("Only on the main monitor");
         IslandFullscreenBox.Content = T("Hide it when an app is full screen");
+        IslandNotifyBox.Content = T("Show Windows notifications");
+        IslandNotifyAppsLabel.Text = T("Only from these apps (comma-separated; empty = all):");
+        IslandAiBox.Content = T("AI usage tab (Claude)");
+        IslandAiNote.Text = T("Reads Claude Code's sign-in on this PC, only when the tab is opened.");
+        IslandTabsLabel.Text = T("Tabs under the open island:");
+        foreach (var box in IslandTabsPanel.Children.OfType<CheckBox>())
+            if (box.Tag is string key && key is "music" or "ai") box.Content = T(key == "music" ? "Music" : "AI usage");
         IslandStyleLabel.Text = T("Shape");
         int shape = IslandStyleBox.SelectedIndex >= 0 ? IslandStyleBox.SelectedIndex : (int)Settings.Current.IslandStyle;
         IslandStyleBox.ItemsSource = new[] { T("Notch (from the top edge)"), T("Pill (floating)") };
@@ -359,15 +373,36 @@ public partial class SettingsWindow : Window
         s.IslandStyle = (IslandStyle)Math.Max(0, IslandStyleBox.SelectedIndex);
         s.IslandScale = IslandSizeSlider.Value / 100;
         s.IslandSpeed = (IslandSpeed)Math.Max(0, IslandSpeedBox.SelectedIndex);
+        s.IslandNotifications = IslandNotifyBox.IsChecked == true;
+        // A new list: the settings clone shares the old one.
+        s.IslandAiUsage = IslandAiBox.IsChecked == true;
+        // Unticked tabs are remembered as hidden; a new list, the settings clone shares the old one.
+        s.IslandHiddenTabs = IslandTabsPanel.Children.OfType<CheckBox>().Where(b => b.IsChecked != true).Select(b => (string)b.Tag).ToList();
+        bool tabsChanged = s.IslandAiUsage != old.IslandAiUsage || !s.IslandHiddenTabs.SequenceEqual(old.IslandHiddenTabs);
+        s.IslandNotifyApps = IslandNotifyAppsBox.Text.Split(',').Select(a => a.Trim()).Where(a => a.Length > 0).ToList();
         bool islandChanged = s.IslandEnabled != old.IslandEnabled || s.IslandMedia != old.IslandMedia || s.IslandPrimaryOnly != old.IslandPrimaryOnly
             || s.IslandHideFullscreen != old.IslandHideFullscreen || s.IslandStyle != old.IslandStyle
-            || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed;
+            || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed || s.IslandNotifications != old.IslandNotifications;
         Settings.Save(s);
         if (islandChanged) App.Instance.RestartIslandModule();
+        else if (tabsChanged) App.Instance.RefreshIsland(); // apps' panels stay; only the tab bar changes
         if (phoneChanged) _ = Orange.Core.Share.PhoneBridge.RestartAsync(); // starts or stops the server
         if (desktopChanged) App.Instance.RestartDesktopModule();             // starts, stops or redraws the boxes
 
         Autostart.Set(AutostartBox.IsChecked == true);
         Close();
+    }
+
+    /// <summary>One box per tab: Music, AI usage, and the panels apps have published (or that were hidden before).</summary>
+    private void FillIslandTabs(Settings s)
+    {
+        IslandTabsPanel.Children.Clear();
+        var tabs = new List<(string Key, string Label)> { ("music", Loc.T("Music")), ("ai", Loc.T("AI usage")) };
+        foreach (var (key, title) in App.Instance.IslandPanelTabs())
+            if (!tabs.Any(t => t.Key == key)) tabs.Add((key, title));
+        foreach (var key in s.IslandHiddenTabs)
+            if (!tabs.Any(t => t.Key == key)) tabs.Add((key, key));
+        foreach (var (key, label) in tabs)
+            IslandTabsPanel.Children.Add(new CheckBox { Content = label, Tag = key, IsChecked = !s.IslandHiddenTabs.Contains(key), Margin = new Thickness(0, 2, 14, 2) });
     }
 }

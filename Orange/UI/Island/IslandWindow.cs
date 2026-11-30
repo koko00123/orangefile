@@ -32,6 +32,8 @@ internal sealed class IslandWindow : Window
     private const double AreaW = 780, AreaH = 520;   // the transparent window: the most the island can open
     private const double Ear = 12;                     // notch: radius of the concave joins with the screen edge
     private const double CollapsedH = 34, CardW = 300, CardPad = 16, Gap = 12;
+    private const double TabsH = 52;                 // the tab bar under the open island, with its gap
+    private const double IdleW = 120, IdleH = 10;     // nothing to show but tabs to open: a thin bar to point at
     private const double Inner = CardW - 2 * CardPad;
 
     private readonly PixelRect _monitor;
@@ -45,12 +47,19 @@ internal sealed class IslandWindow : Window
     private readonly List<Action<double>> _tickers = [];
     private IReadOnlyList<IslandActivity> _acts = [];
     private MediaInfo? _media;
+    private IReadOnlyList<IslandNotice> _notices = [];
+    private IReadOnlyList<IslandPanel> _panels = [];
+    private readonly Border _tabsBar;
+    private readonly StackPanel _tabsRow;
+    private string _tab = "home";
+    private bool _tabChanged;
     private bool _open, _wasOpen, _suppressed, _shown;
     private Size _target;
     private string? _armed; // "app/activity/action" waiting for its confirming second click
     private DispatcherTimer? _armTimer;
 
     public PixelRect Monitor => _monitor;
+    public bool IsOpen => _open;
 
     public IslandWindow(IslandModule owner, PixelRect monitor, bool notch, double scale = 1, double speed = 1)
     {
@@ -83,9 +92,17 @@ internal sealed class IslandWindow : Window
             _shape.Children.Add(EarPath(left: false));
         }
         else _body.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.45 };
+        // The tab bar floats under the open island (hidden while collapsed).
+        _tabsRow = new StackPanel { Orientation = Orientation.Horizontal };
+        _tabsBar = new Border
+        {
+            Background = Black, CornerRadius = new CornerRadius(20), Padding = new Thickness(5), Margin = new Thickness(0, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center, Child = _tabsRow, Visibility = Visibility.Collapsed,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.4 },
+        };
         // No background on the root: everything outside the shape stays click-through.
         // Size option: everything is drawn at 100 % and scaled; the window grows with it.
-        Content = new Grid { Children = { _shape }, LayoutTransform = new ScaleTransform(scale, scale) };
+        Content = new StackPanel { Children = { _shape, _tabsBar }, LayoutTransform = new ScaleTransform(scale, scale) };
 
         _tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _tick.Tick += (_, _) => RunTickers();
@@ -93,6 +110,9 @@ internal sealed class IslandWindow : Window
         _closeDelay.Tick += (_, _) => { _closeDelay.Stop(); _open = false; _armed = null; Rebuild(); };
         _shape.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) { _open = true; Rebuild(); } };
         _shape.MouseLeave += (_, _) => _closeDelay.Start();
+        // Moving from the island down to its tabs crosses a small gap: the close delay covers it.
+        _tabsBar.MouseEnter += (_, _) => _closeDelay.Stop();
+        _tabsBar.MouseLeave += (_, _) => _closeDelay.Start();
 
         SourceInitialized += (_, _) =>
         {
@@ -134,10 +154,12 @@ internal sealed class IslandWindow : Window
         SetWindowPos(h, HWND_TOPMOST, _monitor.X + (_monitor.W - w) / 2, _monitor.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
-    public void Update(IReadOnlyList<IslandActivity> acts, MediaInfo? media)
+    public void Update(IReadOnlyList<IslandActivity> acts, MediaInfo? media, IReadOnlyList<IslandNotice> notices, IReadOnlyList<IslandPanel> panels)
     {
         _acts = acts;
         _media = media;
+        _notices = notices;
+        _panels = panels;
         Rebuild();
     }
 
@@ -154,8 +176,11 @@ internal sealed class IslandWindow : Window
     private void Rebuild()
     {
         _tickers.Clear();
-        bool any = _acts.Count > 0 || _media is not null;
-        if (!any || _suppressed)
+        var tabs = _owner.Tabs(_panels);
+        bool any = _acts.Count > 0 || _media is not null || _notices.Count > 0 || _panels.Any(p => p.Live is not null);
+        // Nothing live, but tabs to open (tasks, AI usage…): stay as a thin bar to point at.
+        bool idle = !any && tabs.Count > 1;
+        if ((!any && !idle) || _suppressed)
         {
             _open = false;
             _tick.Stop();
@@ -164,17 +189,23 @@ internal sealed class IslandWindow : Window
             _shape.BeginAnimation(HeightProperty, null);
             _shape.Width = _shape.Height = 0;
             _target = default;
+            _tabsBar.Visibility = Visibility.Collapsed;
             if (IsVisible) Hide();
             return;
         }
         if (!IsVisible) Show();
 
-        var el = _open ? BuildOpen() : BuildCollapsed();
-        el.Measure(new Size(AreaW - 2 * Ear, double.PositiveInfinity));
-        var size = new Size(Math.Ceiling(el.DesiredSize.Width), Math.Max(_open ? 60 : CollapsedH, Math.Ceiling(el.DesiredSize.Height)));
-        size.Height = Math.Min(size.Height, AreaH - 12);
+        if (!tabs.Any(t => t.Key == _tab)) _tab = "home"; // its app took the panel away, or it was hidden
+        bool showTabs = _open && tabs.Count > 1;
+        BuildTabs(showTabs ? tabs : []);
 
-        bool stateChanged = _open != _wasOpen || !_shown;
+        FrameworkElement el = _open ? BuildOpen() : idle ? new Border { Width = IdleW, Height = IdleH } : BuildCollapsed();
+        el.Measure(new Size(AreaW - 2 * Ear, double.PositiveInfinity));
+        var size = new Size(Math.Ceiling(el.DesiredSize.Width), Math.Max(_open ? 60 : idle ? IdleH : CollapsedH, Math.Ceiling(el.DesiredSize.Height)));
+        size.Height = Math.Min(size.Height, AreaH - 12 - (showTabs ? TabsH : 0));
+
+        bool stateChanged = _open != _wasOpen || !_shown || _tabChanged;
+        _tabChanged = false;
         _content.Content = el;
         double r = _open ? 30 : _notch ? 14 : size.Height / 2;
         _body.CornerRadius = _notch ? new CornerRadius(0, 0, r, r) : new CornerRadius(r);
@@ -189,7 +220,7 @@ internal sealed class IslandWindow : Window
         _shown = true;
 
         RunTickers();
-        bool counting = _acts.Any(a => a.Timer?.Running == true) || (_open && _media?.Playing == true);
+        bool counting = _acts.Any(a => a.Timer?.Running == true) || (_open && _media?.Playing == true && _tab is "home" or "music");
         if (counting) _tick.Start(); else _tick.Stop();
     }
 
@@ -218,7 +249,16 @@ internal sealed class IslandWindow : Window
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 0, 18, 0), Height = CollapsedH, VerticalAlignment = VerticalAlignment.Center };
         bool first = true;
-        bool both = _acts.Count > 0 && _media is not null;
+        if (_notices.Count > 0)
+        {
+            // A fresh notification takes the song's place while it lasts.
+            var n = _notices[0];
+            row.Children.Add(new TextBlock { Text = "", FontFamily = Icons, FontSize = 13, Foreground = Blue, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) });
+            if (n.App.Length > 0) row.Children.Add(Label(n.App, 12.5, Muted, maxWidth: 110, margin: new Thickness(0, 0, 8, 0)));
+            row.Children.Add(Label(n.Title, 12.5, Text, maxWidth: _acts.Count > 0 ? 160 : 260));
+            first = false;
+        }
+        bool both = _acts.Count > 0 && (_media is not null || _notices.Count > 0);
         foreach (var a in _acts)
         {
             if (!first) row.Children.Add(Spacer());
@@ -234,7 +274,18 @@ internal sealed class IslandWindow : Window
             }
             else dot.Fill = Accent(a.Accent, Blue);
         }
-        if (_media is { } m)
+        foreach (var p in _panels)
+        {
+            if (p.Live is not { } live) continue;
+            if (!first) row.Children.Add(Spacer());
+            first = false;
+            var accent = Accent(p.Accent, Blue);
+            if (live.Progress is { } f) row.Children.Add(Ring(f, accent, 16, 2.5, null, Margin: new Thickness(0, 0, 8, 0)));
+            else row.Children.Add(new TextBlock { Text = IslandIcons.Glyph(p.Icon), FontFamily = Icons, FontSize = 13, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            row.Children.Add(Label(live.Text, 12.5, Text, maxWidth: 200));
+            if (live.Progress is { } pf) row.Children.Add(Label($"{pf * 100:0} %", 12.5, Muted, margin: new Thickness(8, 0, 0, 0)));
+        }
+        if (_media is { } m && _notices.Count == 0)
         {
             if (!first) row.Children.Add(Spacer());
             row.Children.Add(Equalizer(m.Playing));
@@ -248,20 +299,323 @@ internal sealed class IslandWindow : Window
 
     // ── Open: the cards ──────────────────────────────────────────────────
 
-    private FrameworkElement BuildOpen()
+    private FrameworkElement BuildOpen() => _tab switch
+    {
+        "music" => BuildMusicTab(),
+        "ai" => BuildAiTab(),
+        "home" => BuildHome(),
+        _ => _panels.FirstOrDefault(p => p.Key == _tab) is { } panel ? BuildPanelTab(panel) : BuildHome(),
+    };
+
+    private FrameworkElement BuildHome()
     {
         var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
-        foreach (var a in _acts.Take(2))
+        if (_notices.Count > 0) cards.Children.Add(MakeCard(BuildNotices()));
+        // The island fits two cards side by side.
+        foreach (var a in _acts.Take(2 - cards.Children.Count))
         {
             if (cards.Children.Count > 0) cards.Children.Add(new Border { Width = Gap });
             cards.Children.Add(MakeCard(BuildActivity(a)));
         }
-        if (_media is { } m)
+        if (_media is { } m && CardCount(cards) < 2)
         {
             if (cards.Children.Count > 0) cards.Children.Add(new Border { Width = Gap });
-            cards.Children.Add(MakeCard(BuildMedia(m)));
+            var card = MakeCard(BuildMedia(m));
+            if (m.Count > 1)
+            {
+                // Wheel over the song: walk the other audio sources (browser tabs, other players).
+                card.ToolTip = Loc.T("Scroll to switch audio source");
+                card.MouseWheel += (_, e) => { e.Handled = true; _ = _owner.Media?.CycleAsync(e.Delta < 0 ? 1 : -1); };
+            }
+            cards.Children.Add(card);
         }
+        if (cards.Children.Count == 0)
+            cards.Children.Add(MakeCard(Label(Loc.T("Nothing right now"), 13, Muted)));
         return cards;
+    }
+
+    // ── Tabs ──────────────────────────────────────────────────────────────
+
+    private void BuildTabs(IReadOnlyList<IslandModule.Tab> tabs)
+    {
+        _tabsRow.Children.Clear();
+        _tabsBar.Visibility = tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var t in tabs)
+        {
+            bool active = t.Key == _tab;
+            var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            inner.Children.Add(new TextBlock { Text = t.Glyph, FontFamily = Icons, FontSize = 14, Foreground = active ? Text : Muted, VerticalAlignment = VerticalAlignment.Center });
+            if (active) inner.Children.Add(Label(t.Label, 12.5, Text, bold: true, maxWidth: 120, margin: new Thickness(7, 0, 0, 0)));
+            var grid = new Grid { Children = { inner } };
+            if (t.Badge is { } n)
+                grid.Children.Add(new Border
+                {
+                    Background = Blue, CornerRadius = new CornerRadius(7), MinWidth = 14, Height = 14, Padding = new Thickness(3, 0, 3, 0),
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -9, -11, 0),
+                    Child = new TextBlock { Text = n > 99 ? "99+" : n.ToString(), FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
+                });
+            var b = new Border
+            {
+                Child = grid, CornerRadius = new CornerRadius(15), Padding = new Thickness(active ? 14 : 11, 7, active ? 14 : 11, 7), Margin = new Thickness(1, 0, 1, 0),
+                Background = active ? BtnBg : Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = active ? null : t.Label,
+            };
+            if (!active)
+            {
+                b.MouseEnter += (_, _) => b.Background = Card;
+                b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+            }
+            b.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                if (_tab == t.Key) return;
+                _tab = t.Key;
+                _tabChanged = true;
+                _armed = null;
+                if (t.Key == "ai") _owner.RequestAiUsage();
+                Rebuild();
+            };
+            _tabsRow.Children.Add(b);
+        }
+    }
+
+    private FrameworkElement BuildMusicTab()
+    {
+        var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
+        if (_media is not { } m)
+        {
+            cards.Children.Add(MakeCard(Label(Loc.T("Nothing is playing"), 13, Muted)));
+            return cards;
+        }
+        var card = MakeCard(BuildMedia(m));
+        card.MouseWheel += (_, e) => { e.Handled = true; _ = _owner.Media?.CycleAsync(e.Delta < 0 ? 1 : -1); };
+        cards.Children.Add(card);
+
+        // Every audio source: click one to show and control it.
+        var list = new StackPanel();
+        list.Children.Add(Label(Loc.T("Audio sources").ToUpperInvariant(), 10.5, Muted, margin: new Thickness(0, 0, 0, 6)));
+        var sources = _owner.Media?.Sources ?? [];
+        for (int i = 0; i < sources.Count; i++)
+        {
+            var src = sources[i];
+            int index = i;
+            bool current = i == m.Index;
+            var line = new DockPanel();
+            var eq = Equalizer(src.Playing);
+            ((FrameworkElement)eq).Margin = new Thickness(0, 0, 10, 0);
+            line.Children.Add(eq);
+            var text = new StackPanel();
+            text.Children.Add(Label(src.Source.Length > 0 ? src.Source : Loc.T("Audio"), 11, Muted));
+            text.Children.Add(Label(src.Title, 13, Text, bold: current, maxWidth: Inner - 30));
+            line.Children.Add(text);
+            var item = new Border { Child = line, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(-8, 0, -8, 2), CornerRadius = new CornerRadius(10),
+                Background = current ? BtnBg : Brushes.Transparent, Cursor = Cursors.Hand };
+            if (!current)
+            {
+                item.MouseEnter += (_, _) => item.Background = BtnBg;
+                item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
+                item.MouseLeftButtonUp += (_, _) => _ = _owner.Media?.SelectAsync(index);
+            }
+            list.Children.Add(item);
+        }
+        cards.Children.Add(new Border { Width = Gap });
+        cards.Children.Add(MakeCard(new ScrollViewer { Content = list, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
+        return cards;
+    }
+
+    private FrameworkElement BuildAiTab()
+    {
+        var wrap = new StackPanel { Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
+        var p = new StackPanel();
+        var head = new DockPanel();
+        var u = _owner.AiUsage;
+        if (u?.Plan is { Length: > 0 } plan)
+        {
+            var planLabel = Label(char.ToUpperInvariant(plan[0]) + plan[1..], 11, Muted);
+            DockPanel.SetDock(planLabel, Dock.Right);
+            head.Children.Add(planLabel);
+        }
+        head.Children.Add(new TextBlock { Text = "Claude", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Text });
+        p.Children.Add(head);
+        if (u is null)
+            p.Children.Add(Label(Loc.T("Loading…"), 12.5, Muted, margin: new Thickness(0, 10, 0, 0)));
+        else if (u.Error is { } err)
+            p.Children.Add(Label(err, 12.5, Muted, wrap: true, margin: new Thickness(0, 10, 0, 0)));
+        else
+        {
+            var rings = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 4) };
+            rings.Children.Add(UsageGauge(Loc.T("Session (5 h)"), u.SessionUsed, u.SessionResets));
+            rings.Children.Add(new Border { Width = 26 });
+            rings.Children.Add(UsageGauge(Loc.T("Week"), u.WeekUsed, u.WeekResets));
+            p.Children.Add(rings);
+            p.Children.Add(Label(Loc.F("Updated {0}", u.At.ToString("HH:mm")), 10.5, Muted, margin: new Thickness(0, 8, 0, 0)));
+        }
+        var card = MakeCard(p);
+        card.Width = 540; // two gauges side by side
+        wrap.Children.Add(card);
+        return wrap;
+    }
+
+    private static UIElement UsageGauge(string title, double? used, DateTimeOffset? resets)
+    {
+        var col = new StackPanel { Orientation = Orientation.Horizontal };
+        double left = used is { } x ? Math.Clamp(100 - x, 0, 100) : 0;
+        var color = used is null ? Grey : left > 50 ? Green : left > 20 ? Frozen(0xF2, 0xB8, 0x4B) : Red;
+        col.Children.Add(Ring(left / 100, color, 58, 6, used is null ? "–" : $"{left:0}"));
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        text.Children.Add(Label(title, 12.5, Text, bold: true));
+        text.Children.Add(Label(Loc.F("{0} % left", $"{left:0}"), 11, Muted));
+        if (resets is { } r) text.Children.Add(Label(Loc.F("Resets {0}", Until(r)), 11, Muted));
+        col.Children.Add(text);
+        return col;
+    }
+
+    /// <summary>"in 2 h 15 min", or a day and time when it is further than a day away.</summary>
+    private static string Until(DateTimeOffset at)
+    {
+        var d = at - DateTimeOffset.Now;
+        if (d <= TimeSpan.Zero) return Loc.T("now");
+        if (d.TotalHours >= 24) return at.ToString("ddd HH:mm");
+        return d.TotalHours >= 1 ? Loc.F("in {0} h {1} min", (int)d.TotalHours, d.Minutes) : Loc.F("in {0} min", Math.Max(1, (int)d.TotalMinutes));
+    }
+
+    /// <summary>A ring filled clockwise from the top by <paramref name="fraction"/>, with optional text inside.</summary>
+    private static FrameworkElement Ring(double fraction, Brush color, double size, double thick, string? center, Thickness Margin = default)
+    {
+        var g = new Grid { Width = size, Height = size, Margin = Margin, VerticalAlignment = VerticalAlignment.Center };
+        g.Children.Add(new Ellipse { Stroke = Track, StrokeThickness = thick });
+        fraction = Math.Clamp(fraction, 0, 1);
+        double r = (size - thick) / 2, c = size / 2;
+        if (fraction >= 0.999) g.Children.Add(new Ellipse { Stroke = color, StrokeThickness = thick });
+        else if (fraction > 0.001)
+        {
+            double a = fraction * 2 * Math.PI;
+            var end = new Point(c + r * Math.Sin(a), c - r * Math.Cos(a));
+            var fig = new PathFigure { StartPoint = new Point(c, c - r), IsClosed = false };
+            fig.Segments.Add(new ArcSegment(end, new Size(r, r), 0, fraction > 0.5, SweepDirection.Clockwise, true));
+            g.Children.Add(new System.Windows.Shapes.Path { Stroke = color, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Data = new PathGeometry { Figures = { fig } } });
+        }
+        if (center is not null)
+            g.Children.Add(new TextBlock { Text = center, FontSize = size * 0.3, FontWeight = FontWeights.SemiBold, Foreground = Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        return g;
+    }
+
+    private FrameworkElement BuildPanelTab(IslandPanel panel)
+    {
+        var wrap = new StackPanel { Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
+        var accent = Accent(panel.Accent, Blue);
+        var sections = (panel.Sections ?? []).Where(s => s.Rows is { Count: > 0 }).ToList();
+        var cards = new WrapPanel { MaxWidth = 2 * CardW + Gap };
+        if (sections.Count == 0)
+            cards.Children.Add(MakeCard(Label(panel.Empty ?? Loc.T("Nothing right now"), 13, Muted, wrap: true)));
+        foreach (var s in sections.Take(4))
+        {
+            var list = new StackPanel();
+            if (!string.IsNullOrEmpty(s.Title)) list.Children.Add(Label(s.Title.ToUpperInvariant(), 10.5, Muted, margin: new Thickness(0, 0, 0, 4)));
+            foreach (var r in s.Rows!) list.Children.Add(PanelRow(panel, r, accent));
+            var card = MakeCard(new ScrollViewer { Content = list, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            if (sections.Count == 1) card.Width = 2 * CardW + Gap; // a single list gets the full width
+            card.Margin = new Thickness(0, 0, cards.Children.Count % 2 == 0 ? Gap : 0, Gap);
+            cards.Children.Add(card);
+        }
+        wrap.Children.Add(cards);
+        if (panel.Actions is { Count: > 0 })
+        {
+            var bar = new WrapPanel { Margin = new Thickness(-3, -4, -3, 0) };
+            foreach (var act in panel.Actions) bar.Children.Add(ActionPill(panel, null, act, accent));
+            wrap.Children.Add(bar);
+        }
+        return wrap;
+    }
+
+    private UIElement PanelRow(IslandPanel panel, IslandRow r, Brush panelAccent)
+    {
+        var accent = Accent(r.Accent, panelAccent);
+        var line = new DockPanel();
+        if (r.Done is { } done)
+        {
+            var box = new Border { Width = 15, Height = 15, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1.5), Margin = new Thickness(0, 2, 9, 0),
+                BorderBrush = done ? Green : accent, Background = done ? Green : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand,
+                Child = done ? new TextBlock { Text = "\uE73E", FontFamily = Icons, FontSize = 9, Foreground = Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : null };
+            box.MouseLeftButtonUp += (_, e) => { e.Handled = true; _owner.Hub.Send(panel.App, panel.Id, null, r.Id, !done); };
+            line.Children.Add(box);
+        }
+        if (r.Actions is { Count: > 0 })
+        {
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            foreach (var a in r.Actions) acts.Children.Add(ActionPill(panel, r.Id, a, accent, small: true));
+            DockPanel.SetDock(acts, Dock.Right);
+            line.Children.Add(acts);
+        }
+        var text = new StackPanel();
+        var title = Label(r.Title, 13, r.Done == true ? Grey : Text, wrap: true);
+        title.MaxHeight = 36;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (r.Done == true) title.TextDecorations = TextDecorations.Strikethrough;
+        text.Children.Add(title);
+        if (!string.IsNullOrEmpty(r.Subtitle)) text.Children.Add(Label(r.Subtitle, 11, Muted, margin: new Thickness(0, 1, 0, 0)));
+        if (r.Progress is { } f)
+            text.Children.Add(new Border { Height = 3, CornerRadius = new CornerRadius(1.5), Background = Track, Margin = new Thickness(0, 5, 0, 1),
+                Child = new Border { Height = 3, CornerRadius = new CornerRadius(1.5), Background = accent, HorizontalAlignment = HorizontalAlignment.Left,
+                    Width = Math.Max(0, (Inner - 40) * f) } });
+        line.Children.Add(text);
+        return new Border { Child = line, Padding = new Thickness(0, 5, 0, 5), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+    }
+
+    private Border ActionPill(IslandPanel panel, string? rowId, IslandAction act, Brush accent, bool small = false)
+    {
+        string key = panel.Key + "/" + rowId + "/" + act.Id;
+        bool armed = _armed == key;
+        var bg = armed ? Armed : act.Style == "primary" ? accent : BtnBg;
+        var fg = armed ? Text : act.Style switch { "primary" => Brushes.White, "ok" => Green, "danger" => Red, _ => Text };
+        var pill = Pill(armed ? Loc.T("Sure? Click again") : act.Label, bg, fg, () =>
+        {
+            if (act.Confirm && _armed != key) { Arm(key); return; }
+            _armed = null;
+            _owner.Hub.Send(panel.App, panel.Id, act.Id, rowId);
+        });
+        if (small)
+        {
+            pill.Padding = new Thickness(8, 3, 8, 4);
+            pill.Margin = new Thickness(4, 0, 0, 0);
+            ((TextBlock)pill.Child).FontSize = 11.5;
+        }
+        return pill;
+    }
+
+    private static int CardCount(Panel cards) => cards.Children.OfType<Border>().Count(b => b.Child is not null);
+
+    private UIElement BuildNotices()
+    {
+        var p = new StackPanel();
+        p.Children.Add(Label(Loc.T("Notifications").ToUpperInvariant(), 10.5, Muted, margin: new Thickness(0, 0, 0, 4)));
+        foreach (var n in _notices)
+        {
+            var close = IconButton("", 10, () => _owner.RemoveNotice(n));
+            close.Width = close.Height = 24;
+            close.VerticalAlignment = VerticalAlignment.Top;
+            close.ToolTip = Loc.T("Dismiss");
+            DockPanel.SetDock(close, Dock.Right);
+            var text = new StackPanel();
+            text.Children.Add(Label(n.App.Length > 0 ? n.App : Loc.T("Notification"), 11, Muted));
+            text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Text, TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 38, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) });
+            if (n.Body.Length > 0)
+                text.Children.Add(new TextBlock { Text = n.Body, FontSize = 12, Foreground = Text, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
+                    MaxHeight = 50, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
+            var line = new DockPanel { Children = { close, text } };
+            var item = new Border { Child = line, Padding = new Thickness(8, 6, 4, 6), Margin = new Thickness(-8, 0, -4, 2), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent };
+            if (n.OnClick is { } click)
+            {
+                // Orange's own notices keep their click (e.g. "Click here to update").
+                item.Cursor = Cursors.Hand;
+                item.MouseEnter += (_, _) => item.Background = BtnBg;
+                item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
+                item.MouseLeftButtonUp += (_, _) => { _owner.RemoveNotice(n); click(); };
+            }
+            p.Children.Add(item);
+        }
+        return p;
     }
 
     private static Border MakeCard(UIElement child) => new()
@@ -358,8 +712,20 @@ internal sealed class IslandWindow : Window
         var p = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         head.Children.Add(Equalizer(m.Playing));
-        head.Children.Add(Label(Loc.T(m.Playing ? "Now playing" : "Paused"), 11.5, Muted, margin: new Thickness(8, 0, 0, 0)));
-        p.Children.Add(head);
+        var status = Loc.T(m.Playing ? "Now playing" : "Paused");
+        head.Children.Add(Label(m.Source.Length > 0 ? status + " · " + m.Source : status, 11.5, Muted, maxWidth: Inner - 80, margin: new Thickness(8, 0, 0, 0)));
+        var top = new DockPanel();
+        if (m.Count > 1)
+        {
+            // One dot per source, the shown one lit: tells the user the wheel has more.
+            var dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < Math.Min(m.Count, 6); i++)
+                dots.Children.Add(new Ellipse { Width = 5, Height = 5, Margin = new Thickness(3, 0, 0, 0), Fill = i == Math.Min(m.Index, 5) ? Text : Grey });
+            DockPanel.SetDock(dots, Dock.Right);
+            top.Children.Add(dots);
+        }
+        top.Children.Add(head);
+        p.Children.Add(top);
         p.Children.Add(new TextBlock { Text = m.Title, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Text, TextWrapping = TextWrapping.Wrap,
             MaxHeight = 44, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 10) });
 

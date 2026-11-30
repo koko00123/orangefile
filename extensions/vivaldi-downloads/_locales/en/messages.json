@@ -1,0 +1,19 @@
+{
+  "name": { "message": "Orange Island: downloads" },
+  "description": { "message": "Shows the browser's downloads in Orange's dynamic island, with pause, cancel and open." },
+  "tab": { "message": "Downloads" },
+  "inProgress": { "message": "In progress" },
+  "recent": { "message": "Recent" },
+  "empty": { "message": "No downloads" },
+  "paused": { "message": "Paused" },
+  "done": { "message": "Done" },
+  "failed": { "message": "Failed" },
+  "canceled": { "message": "Canceled" },
+  "left": { "message": "$T$ left", "placeholders": { "t": { "content": "$1" } } },
+  "pause": { "message": "Pause" },
+  "resume": { "message": "Resume" },
+  "cancel": { "message": "Cancel" },
+  "open": { "message": "Open" },
+  "folder": { "message": "Folder" },
+  "clear": { "message": "Clear list" }
+}

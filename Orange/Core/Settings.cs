@@ -63,6 +63,14 @@ public sealed class Settings
     public IslandSpeed IslandSpeed { get; set; } = IslandSpeed.Normal;
     /// <summary>Loopback port of the Island API (docs/island/API.md).</summary>
     public int IslandPort { get; set; } = 47815;
+    /// <summary>Show Windows notifications in the island (off by default: they can be private).</summary>
+    public bool IslandNotifications { get; set; } = false;
+    /// <summary>Only notifications from these apps (matched by name, any part, ignoring case). Empty = every app.</summary>
+    public List<string> IslandNotifyApps { get; set; } = [];
+    /// <summary>"AI usage" tab: reads Claude Code's sign-in to show the plan's limits (off by default).</summary>
+    public bool IslandAiUsage { get; set; } = false;
+    /// <summary>Tabs the user turned off: "music", "ai" or an app's panel ("app/panel").</summary>
+    public List<string> IslandHiddenTabs { get; set; } = [];
 
     // Phone sharing ("AirDrop" over Wi-Fi)
     public bool PhoneSharing { get; set; } = true;
@@ -139,6 +147,8 @@ public sealed class Settings
         if (s.PhonePort is < 1024 or > 65535) s.PhonePort = 8765;
         if (s.IslandPort is < 1024 or > 65535) s.IslandPort = 47815;
         s.IslandScale = Math.Clamp(s.IslandScale, 0.8, 1.4);
+        s.IslandHiddenTabs = (s.IslandHiddenTabs ?? []).Select(t => t.Trim().ToLowerInvariant()).Where(t => t.Length > 0).Distinct().ToList();
+        s.IslandNotifyApps = (s.IslandNotifyApps ?? []).Select(a => a.Trim()).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         // The secret key in the QR code. Generated once; "New key" in the pairing window replaces it.
         if (s.PhoneToken.Length < 16) s.PhoneToken = NewToken();
         if (!Loc.Languages.ContainsKey(s.Language)) s.Language = "en";

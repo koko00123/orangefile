@@ -82,7 +82,81 @@ public sealed class IslandAction
     public bool Confirm { get; set; }
 }
 
-/// <summary>A click in the island, delivered to the owning app.</summary>
+/// <summary>
+/// A tab another app adds to the island's tab bar (downloads, tasks, calendar…): sections of rows with
+/// checkboxes, progress bars and buttons. Optional <see cref="Live"/> also shows in the collapsed island.
+/// </summary>
+public sealed class IslandPanel
+{
+    public string Id { get; set; } = "";
+    /// <summary>Set by the API from the URL.</summary>
+    public string App { get; set; } = "";
+    public string Title { get; set; } = "";
+    /// <summary>A name from <see cref="IslandIcons"/> (download, tasks, calendar…).</summary>
+    public string? Icon { get; set; }
+    public string? Accent { get; set; }
+    /// <summary>Small number on the tab (new items).</summary>
+    public int? Badge { get; set; }
+    /// <summary>Shown in the collapsed island while set (a download in progress…).</summary>
+    public IslandLive? Live { get; set; }
+    public List<IslandSection>? Sections { get; set; }
+    /// <summary>Text when there are no rows.</summary>
+    public string? Empty { get; set; }
+    /// <summary>Buttons under the rows (e.g. "Open ONTY").</summary>
+    public List<IslandAction>? Actions { get; set; }
+    public int Ttl { get; set; } = 600;
+
+    [JsonIgnore] public DateTime ExpiresUtc { get; set; }
+    [JsonIgnore] public string Key => (App + "/" + Id).ToLowerInvariant();
+}
+
+public sealed class IslandLive
+{
+    public string Text { get; set; } = "";
+    /// <summary>0..1, drawn as a small ring; null = no ring.</summary>
+    public double? Progress { get; set; }
+}
+
+public sealed class IslandSection
+{
+    public string? Title { get; set; }
+    public List<IslandRow>? Rows { get; set; }
+}
+
+public sealed class IslandRow
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? Subtitle { get; set; }
+    public string? Accent { get; set; }
+    /// <summary>null = no checkbox; true/false = a box the user can tick.</summary>
+    public bool? Done { get; set; }
+    /// <summary>0..1 progress bar under the row; null = none.</summary>
+    public double? Progress { get; set; }
+    public List<IslandAction>? Actions { get; set; }
+}
+
+/// <summary>Icon names apps may use, mapped to Segoe Fluent Icons glyphs.</summary>
+public static class IslandIcons
+{
+    public static string Glyph(string? name) => name switch
+    {
+        "home" => "\uE80F",
+        "music" => "\uE8D6",
+        "ai" => "\uE945",
+        "download" => "\uE896",
+        "tasks" => "\uE9D5",
+        "calendar" => "\uE787",
+        "note" => "\uE70B",
+        "timer" => "\uE916",
+        "star" => "\uE734",
+        "bell" => "\uEA8F",
+        _ => "\uE71D",
+    };
+}
+
+/// <summary>A click in the island, delivered to the owning app. <see cref="Activity"/> is the activity's or
+/// the panel's id; for a panel row, <see cref="Item"/> is the row's id.</summary>
 public sealed record IslandEvent(long Seq, string Activity, string? Action, string? Item, bool? Done);
 
 public static class IslandTime
