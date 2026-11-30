@@ -53,6 +53,8 @@ internal sealed class IslandWindow : Window
     private readonly StackPanel _tabsRow;
     private string _tab = "home";
     private bool _tabChanged;
+    private List<string> _tabKeys = [];
+    private int _wheelSum;
     private bool _open, _wasOpen, _suppressed, _shown;
     private Size _target;
     private string? _armed; // "app/activity/action" waiting for its confirming second click
@@ -112,7 +114,8 @@ internal sealed class IslandWindow : Window
         _shape.MouseLeave += (_, _) => _closeDelay.Start();
         // Moving from the island down to its tabs crosses a small gap: the close delay covers it.
         _tabsBar.MouseEnter += (_, _) => _closeDelay.Stop();
-        _tabsBar.MouseLeave += (_, _) => _closeDelay.Start();
+        _tabsBar.MouseLeave += (_, _) => { _closeDelay.Start(); _wheelSum = 0; };
+        _tabsBar.MouseWheel += OnTabsWheel;
 
         SourceInitialized += (_, _) =>
         {
@@ -364,18 +367,34 @@ internal sealed class IslandWindow : Window
                 b.MouseEnter += (_, _) => b.Background = Card;
                 b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
             }
-            b.MouseLeftButtonUp += (_, e) =>
-            {
-                e.Handled = true;
-                if (_tab == t.Key) return;
-                _tab = t.Key;
-                _tabChanged = true;
-                _armed = null;
-                if (t.Key == "ai") _owner.RequestAiUsage();
-                Rebuild();
-            };
+            b.MouseLeftButtonUp += (_, e) => { e.Handled = true; SelectTab(t.Key); };
             _tabsRow.Children.Add(b);
         }
+        _tabKeys = tabs.Select(t => t.Key).ToList();
+    }
+
+    private void SelectTab(string key)
+    {
+        if (_tab == key) return;
+        _tab = key;
+        _tabChanged = true;
+        _armed = null;
+        if (key == "ai") _owner.RequestAiUsage();
+        Rebuild();
+    }
+
+    /// <summary>Wheel over the tab bar: next tab down, previous tab up. Touchpads send small steps, so they
+    /// add up to one notch (120) before moving; it stops at the ends instead of wrapping.</summary>
+    private void OnTabsWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        _wheelSum += e.Delta;
+        if (Math.Abs(_wheelSum) < 120) return;
+        int step = _wheelSum < 0 ? 1 : -1;
+        _wheelSum = 0;
+        int i = _tabKeys.IndexOf(_tab);
+        int next = Math.Clamp((i < 0 ? 0 : i) + step, 0, _tabKeys.Count - 1);
+        if (_tabKeys.Count > 0) SelectTab(_tabKeys[next]);
     }
 
     private FrameworkElement BuildMusicTab()
