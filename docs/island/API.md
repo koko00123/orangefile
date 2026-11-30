@@ -84,6 +84,10 @@ Apps can add a tab to the bar under the open island (downloads, tasks, calendar�
 - `icon`: `download`, `tasks`, `calendar`, `note`, `timer`, `star`, `bell`, `music` (anything else: a generic icon).
 - `badge`: a small number on the tab. `live`: shown in the collapsed island while set (`progress` 0–1 draws a ring).
 - A row with `done` has a checkbox; `progress` (0–1) draws a bar under it. Up to 4 sections, 40 rows each, 3 buttons per row.
+- `calendar` (optional): `{ "marks": ["2026-12-04", …], "selected": "2026-12-04" }` draws a small month beside the
+  rows (all sections then go in one list): today filled, `selected` outlined, a dot on each day in `marks`. ‹ › change
+  the month inside the island; clicking a day sends `action: "day"` with `item: "yyyy-MM-dd"`, so the app can send
+  that day's rows and `selected`.
 - `ttl` (seconds, 5–86400, default 600): like activities, re-send before it runs out.
 - Clicks arrive through the same events long-poll, with `activity` = the panel id: a row button gives
   `action` + `item` (the row id), a checkbox gives `item` + `done`, a button under the rows gives `action` only.

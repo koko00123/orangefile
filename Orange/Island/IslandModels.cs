@@ -104,6 +104,8 @@ public sealed class IslandPanel
     public string? Empty { get; set; }
     /// <summary>Buttons under the rows (e.g. "Open ONTY").</summary>
     public List<IslandAction>? Actions { get; set; }
+    /// <summary>A small month view beside the rows; clicking a day sends action "day" with item "yyyy-MM-dd".</summary>
+    public IslandCalendar? Calendar { get; set; }
     public int Ttl { get; set; } = 600;
 
     [JsonIgnore] public DateTime ExpiresUtc { get; set; }
@@ -115,6 +117,14 @@ public sealed class IslandLive
     public string Text { get; set; } = "";
     /// <summary>0..1, drawn as a small ring; null = no ring.</summary>
     public double? Progress { get; set; }
+}
+
+public sealed class IslandCalendar
+{
+    /// <summary>Days that have something ("yyyy-MM-dd"): drawn with a dot.</summary>
+    public List<string>? Marks { get; set; }
+    /// <summary>The day the rows are about ("yyyy-MM-dd"); null = today.</summary>
+    public string? Selected { get; set; }
 }
 
 public sealed class IslandSection

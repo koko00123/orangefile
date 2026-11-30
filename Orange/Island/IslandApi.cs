@@ -126,6 +126,12 @@ public sealed partial class IslandApi
         p.Badge = p.Badge is { } b ? Math.Clamp(b, 0, 999) : null;
         if (p.Live is { } l) { l.Text = Cut(l.Text, 80); l.Progress = l.Progress is { } x ? Math.Clamp(x, 0, 1) : null; }
         p.Actions = p.Actions?.Take(4).Select(x => { x.Label = Cut(x.Label, 30); return x; }).ToList();
+        if (p.Calendar is { } cal)
+        {
+            static bool IsDay(string? s) => s is { Length: 10 } && DateOnly.TryParseExact(s, "yyyy-MM-dd", out _);
+            cal.Marks = cal.Marks?.Where(IsDay).Distinct().Take(400).ToList();
+            if (!IsDay(cal.Selected)) cal.Selected = null;
+        }
         p.Sections = p.Sections?.Take(4).Select(s =>
         {
             s.Title = s.Title is null ? null : Cut(s.Title, 60);

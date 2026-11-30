@@ -54,6 +54,7 @@ internal sealed class IslandWindow : Window
     private string _tab = "home";
     private bool _tabChanged;
     private List<string> _tabKeys = [];
+    private readonly Dictionary<string, int> _monthShift = []; // months moved with ‹ › per calendar panel
     private int _wheelSum;
     private bool _open, _wasOpen, _suppressed, _shown;
     private Size _target;
@@ -558,9 +559,26 @@ internal sealed class IslandWindow : Window
         var accent = Accent(panel.Accent, Blue);
         var sections = (panel.Sections ?? []).Where(s => s.Rows is { Count: > 0 }).ToList();
         var cards = new WrapPanel { MaxWidth = 2 * CardW + Gap };
-        if (sections.Count == 0)
+        if (panel.Calendar is { } cal)
+        {
+            // Month on the left; every section stacked in one list on the right.
+            var month = MakeCard(MonthView(panel, cal, accent));
+            month.Margin = new Thickness(0, 0, Gap, Gap);
+            cards.Children.Add(month);
+            var list = new StackPanel();
+            foreach (var s in sections)
+            {
+                if (!string.IsNullOrEmpty(s.Title)) list.Children.Add(Label(s.Title.ToUpperInvariant(), 10.5, Muted, margin: new Thickness(0, list.Children.Count > 0 ? 10 : 0, 0, 4)));
+                foreach (var r in s.Rows!) list.Children.Add(PanelRow(panel, r, accent));
+            }
+            if (sections.Count == 0) list.Children.Add(Label(panel.Empty ?? Loc.T("Nothing right now"), 13, Muted, wrap: true));
+            var side = MakeCard(new ScrollViewer { Content = list, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            side.Margin = new Thickness(0, 0, 0, Gap);
+            cards.Children.Add(side);
+        }
+        else if (sections.Count == 0)
             cards.Children.Add(MakeCard(Label(panel.Empty ?? Loc.T("Nothing right now"), 13, Muted, wrap: true)));
-        foreach (var s in sections.Take(4))
+        foreach (var s in panel.Calendar is null ? sections.Take(4) : [])
         {
             var list = new StackPanel();
             if (!string.IsNullOrEmpty(s.Title)) list.Children.Add(Label(s.Title.ToUpperInvariant(), 10.5, Muted, margin: new Thickness(0, 0, 0, 4)));
@@ -578,6 +596,69 @@ internal sealed class IslandWindow : Window
             wrap.Children.Add(bar);
         }
         return wrap;
+    }
+
+    /// <summary>A small month: today filled, the selected day outlined, a dot under days with something.
+    /// ‹ › move between months here in the island; clicking a day tells the app (action "day").</summary>
+    private UIElement MonthView(IslandPanel panel, IslandCalendar cal, Brush accent)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var selected = DateOnly.TryParseExact(cal.Selected, "yyyy-MM-dd", out var sel) ? sel : today;
+        _monthShift.TryGetValue(panel.Key, out int shift);
+        var first = new DateOnly(selected.Year, selected.Month, 1).AddMonths(shift);
+        var marks = new HashSet<string>(cal.Marks ?? []);
+
+        var p = new StackPanel();
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var next = IconButton("", 10, () => { _monthShift[panel.Key] = shift + 1; Rebuild(); });
+        var prev = IconButton("", 10, () => { _monthShift[panel.Key] = shift - 1; Rebuild(); });
+        foreach (var b in new[] { next, prev }) { b.Width = b.Height = 24; b.Margin = new Thickness(2, 0, 0, 0); }
+        DockPanel.SetDock(next, Dock.Right);
+        DockPanel.SetDock(prev, Dock.Right);
+        head.Children.Add(next);
+        head.Children.Add(prev);
+        var title = first.ToString("MMMM yyyy", culture);
+        head.Children.Add(Label(char.ToUpper(title[0], culture) + title[1..], 13.5, Text, bold: true));
+        p.Children.Add(head);
+
+        const double cell = 38;
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7, Width = 7 * cell };
+        var firstDay = culture.DateTimeFormat.FirstDayOfWeek;
+        for (int i = 0; i < 7; i++)
+        {
+            var name = culture.DateTimeFormat.GetShortestDayName((DayOfWeek)(((int)firstDay + i) % 7));
+            grid.Children.Add(new TextBlock { Text = name.Length > 2 ? name[..2] : name, FontSize = 10.5, Foreground = Muted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) });
+        }
+        int lead = ((int)first.DayOfWeek - (int)firstDay + 7) % 7;
+        for (int i = 0; i < lead; i++) grid.Children.Add(new Border());
+        for (var d = first; d.Month == first.Month; d = d.AddDays(1))
+        {
+            var day = d;
+            string key = day.ToString("yyyy-MM-dd");
+            bool isToday = day == today, isSel = day == selected && !isToday;
+            var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(new TextBlock { Text = day.Day.ToString(), FontSize = 12, FontWeight = isToday ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = isToday ? Brushes.White : Text, HorizontalAlignment = HorizontalAlignment.Center });
+            stack.Children.Add(new Ellipse { Width = 4, Height = 4, Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
+                Fill = marks.Contains(key) ? (isToday ? Brushes.White : accent) : Brushes.Transparent });
+            var b = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 1, 0, 1), Cursor = Cursors.Hand,
+                Background = isToday ? accent : Brushes.Transparent, BorderBrush = accent, BorderThickness = new Thickness(isSel ? 1.5 : 0), Child = stack };
+            if (!isToday)
+            {
+                b.MouseEnter += (_, _) => b.Background = BtnBg;
+                b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+            }
+            b.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                _monthShift.Remove(panel.Key); // the app answers with this day selected: its month shows
+                _owner.Hub.Send(panel.App, panel.Id, "day", key);
+            };
+            grid.Children.Add(b);
+        }
+        p.Children.Add(grid);
+        return p;
     }
 
     private UIElement PanelRow(IslandPanel panel, IslandRow r, Brush panelAccent)
