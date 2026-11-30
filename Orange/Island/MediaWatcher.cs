@@ -190,6 +190,8 @@ public sealed class MediaWatcher : IDisposable
         if (bang >= 0) n = n[(bang + 1)..];
         n = System.IO.Path.GetFileName(n.Replace('/', '\\'));
         if (n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
+        // Browsers register ids like "Vivaldi.MNKAF…" (name + install code): keep the name.
+        else if (n.IndexOf('.') is > 0 and var dot) n = n[..dot];
         return n.ToLowerInvariant() switch
         {
             "" => "",
