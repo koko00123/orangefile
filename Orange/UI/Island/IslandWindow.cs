@@ -115,7 +115,9 @@ internal sealed class IslandWindow : Window
         // Moving from the island down to its tabs crosses a small gap: the close delay covers it.
         _tabsBar.MouseEnter += (_, _) => _closeDelay.Stop();
         _tabsBar.MouseLeave += (_, _) => { _closeDelay.Start(); _wheelSum = 0; };
-        _tabsBar.MouseWheel += OnTabsWheel;
+        // The wheel anywhere on the open island (or its tab bar) moves between tabs.
+        _tabsBar.PreviewMouseWheel += OnTabsWheel;
+        _shape.PreviewMouseWheel += OnTabsWheel;
 
         SourceInitialized += (_, _) =>
         {
@@ -323,14 +325,7 @@ internal sealed class IslandWindow : Window
         if (_media is { } m && CardCount(cards) < 2)
         {
             if (cards.Children.Count > 0) cards.Children.Add(new Border { Width = Gap });
-            var card = MakeCard(BuildMedia(m));
-            if (m.Count > 1)
-            {
-                // Wheel over the song: walk the other audio sources (browser tabs, other players).
-                card.ToolTip = Loc.T("Scroll to switch audio source");
-                card.MouseWheel += (_, e) => { e.Handled = true; _ = _owner.Media?.CycleAsync(e.Delta < 0 ? 1 : -1); };
-            }
-            cards.Children.Add(card);
+            cards.Children.Add(MakeCard(BuildMedia(m)));
         }
         if (cards.Children.Count == 0)
             cards.Children.Add(MakeCard(Label(Loc.T("Nothing right now"), 13, Muted)));
@@ -383,10 +378,13 @@ internal sealed class IslandWindow : Window
         Rebuild();
     }
 
-    /// <summary>Wheel over the tab bar: next tab down, previous tab up. Touchpads send small steps, so they
-    /// add up to one notch (120) before moving; it stops at the ends instead of wrapping.</summary>
+    /// <summary>Wheel over the open island or its tab bar: next tab down, previous tab up. Touchpads send small
+    /// steps, so they add up to one notch (120) before moving; it stops at the ends instead of wrapping.
+    /// Over a list taller than its box (many tasks…) the wheel scrolls the list instead.</summary>
     private void OnTabsWheel(object sender, MouseWheelEventArgs e)
     {
+        if (!_open || _tabKeys.Count < 2) return;
+        if (ScrollableAncestor(e.OriginalSource as DependencyObject) is not null) return;
         e.Handled = true;
         _wheelSum += e.Delta;
         if (Math.Abs(_wheelSum) < 120) return;
@@ -397,6 +395,14 @@ internal sealed class IslandWindow : Window
         if (_tabKeys.Count > 0) SelectTab(_tabKeys[next]);
     }
 
+    /// <summary>The ScrollViewer around <paramref name="d"/> that has more to show than fits, or null.</summary>
+    private static ScrollViewer? ScrollableAncestor(DependencyObject? d)
+    {
+        for (; d is not null && d is not IslandWindow; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is ScrollViewer { ScrollableHeight: > 0 } sv) return sv;
+        return null;
+    }
+
     private FrameworkElement BuildMusicTab()
     {
         var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
@@ -405,9 +411,7 @@ internal sealed class IslandWindow : Window
             cards.Children.Add(MakeCard(Label(Loc.T("Nothing is playing"), 13, Muted)));
             return cards;
         }
-        var card = MakeCard(BuildMedia(m));
-        card.MouseWheel += (_, e) => { e.Handled = true; _ = _owner.Media?.CycleAsync(e.Delta < 0 ? 1 : -1); };
-        cards.Children.Add(card);
+        cards.Children.Add(MakeCard(BuildMedia(m)));
 
         // Every audio source: click one to show and control it.
         var list = new StackPanel();

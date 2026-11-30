@@ -67,24 +67,7 @@ public sealed class MediaWatcher : IDisposable
         await RefreshAsync();
     }
 
-    /// <summary>Show the next (+1) or previous (-1) source that has something to show. Called from the UI thread.</summary>
-    public async Task CycleAsync(int step)
-    {
-        if (_disposed || _mgr is null) return;
-        await _gate.WaitAsync();
-        try
-        {
-            var list = await ListAsync();
-            if (list.Count < 2) return;
-            int i = _shown is null ? 0 : list.FindIndex(x => ReferenceEquals(x.Session, _shown));
-            _picked = list[((i < 0 ? 0 : i) + step % list.Count + list.Count) % list.Count].Session;
-        }
-        catch (Exception ex) { JobRunner.Log($"Island: could not switch media source: {ex.Message}"); }
-        finally { _gate.Release(); }
-        await RefreshAsync();
-    }
-
-    /// <summary>Sessions with a title, in Windows' order (stable, so the wheel walks them predictably).</summary>
+    /// <summary>Sessions with a title, in Windows' order (stable, so the Music tab lists them predictably).</summary>
     private async Task<List<(GlobalSystemMediaTransportControlsSession Session, string Title)>> ListAsync()
     {
         var list = new List<(GlobalSystemMediaTransportControlsSession, string)>();
