@@ -81,7 +81,10 @@ public partial class App : Application
         _watcher.MouseDown += (x, y) => _wheel.OnGlobalMouseDown(x, y);
         _watcher.MiddleClickRequested += (mode, x, y) =>
         {
-            var files = ExplorerSelection.At(x, y);
+            // rustyfiles answers for itself; Explorer and the desktop are read through the shell.
+            var files = string.Equals(Native.ProcessNameAt(new Native.POINT { X = x, Y = y }), RustyFilesSelection.ProcessName, StringComparison.OrdinalIgnoreCase)
+                ? RustyFilesSelection.Get()
+                : ExplorerSelection.At(x, y);
             if (files.Count > 0) _wheel.ShowForFiles(files, mode, x, y);
         };
         _watcher.Start();

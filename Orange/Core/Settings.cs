@@ -39,7 +39,10 @@ public sealed class Settings
     public bool Notifications { get; set; } = true;
 
     /// <summary>Drags only open the wheel when they start in one of these processes (browsers etc. are left alone).</summary>
-    public List<string> DragSourceApps { get; set; } = ["explorer.exe"];
+    public List<string> DragSourceApps { get; set; } = [.. FileManagers];
+
+    /// <summary>File managers whose drags always count (rustyfiles can replace Explorer as the default file manager).</summary>
+    public static readonly string[] FileManagers = ["explorer.exe", "rustyfiles.exe"];
 
     // Updates
     public bool AutoCheckUpdates { get; set; } = true;
@@ -160,7 +163,10 @@ public sealed class Settings
         // The secret key in the QR code. Generated once; "New key" in the pairing window replaces it.
         if (s.PhoneToken.Length < 16) s.PhoneToken = NewToken();
         if (!Loc.Languages.ContainsKey(s.Language)) s.Language = "en";
-        if (s.DragSourceApps is not { Count: > 0 }) s.DragSourceApps = ["explorer.exe"];
+        s.DragSourceApps ??= [];
+        // Older settings files only list explorer.exe; add the file managers they are missing.
+        foreach (var app in FileManagers)
+            if (!s.DragSourceApps.Contains(app, StringComparer.OrdinalIgnoreCase)) s.DragSourceApps.Add(app);
         if (string.IsNullOrWhiteSpace(s.DesktopEditHotkey)) s.DesktopEditHotkey = "Ctrl+Alt+D";
         s.DesktopHideHotkey ??= "";
         // Every mode needs its own key; fall back to the defaults if two collide.
