@@ -82,6 +82,7 @@ public partial class SettingsWindow : Window
         IslandNotifyAppsBox.Text = string.Join(", ", s.IslandNotifyApps);
         IslandNotifyOptions.IsEnabled = s.IslandNotifications;
         IslandAiBox.IsChecked = s.IslandAiUsage;
+        IslandClaudeBox.IsChecked = s.IslandClaude;
         FillIslandTabs(s);
         IslandNotifyBox.Checked += (_, _) => IslandNotifyOptions.IsEnabled = true;
         IslandNotifyBox.Unchecked += (_, _) => IslandNotifyOptions.IsEnabled = false;
@@ -154,6 +155,8 @@ public partial class SettingsWindow : Window
         IslandNotifyAppsLabel.Text = T("Only from these apps (comma-separated; empty = all):");
         IslandAiBox.Content = T("AI usage tab (Claude)");
         IslandAiNote.Text = T("Reads Claude Code's sign-in on this PC, only when the tab is opened.");
+        IslandClaudeBox.Content = T("Claude Code tab: sessions and permissions");
+        IslandClaudeNote.Text = T("Adds Orange's hooks to Claude Code's settings (~/.claude/settings.json) so you can see its sessions and allow or deny its requests from the island. Unticking removes them.");
         IslandTabsLabel.Text = T("Tabs under the open island:");
         foreach (var box in IslandTabsPanel.Children.OfType<CheckBox>())
             if (box.Tag is string key && key is "music" or "ai") box.Content = T(key == "music" ? "Music" : "AI usage");
@@ -376,14 +379,17 @@ public partial class SettingsWindow : Window
         s.IslandNotifications = IslandNotifyBox.IsChecked == true;
         // A new list: the settings clone shares the old one.
         s.IslandAiUsage = IslandAiBox.IsChecked == true;
+        s.IslandClaude = IslandClaudeBox.IsChecked == true;
         // Unticked tabs are remembered as hidden; a new list, the settings clone shares the old one.
         s.IslandHiddenTabs = IslandTabsPanel.Children.OfType<CheckBox>().Where(b => b.IsChecked != true).Select(b => (string)b.Tag).ToList();
         bool tabsChanged = s.IslandAiUsage != old.IslandAiUsage || !s.IslandHiddenTabs.SequenceEqual(old.IslandHiddenTabs);
         s.IslandNotifyApps = IslandNotifyAppsBox.Text.Split(',').Select(a => a.Trim()).Where(a => a.Length > 0).ToList();
         bool islandChanged = s.IslandEnabled != old.IslandEnabled || s.IslandMedia != old.IslandMedia || s.IslandPrimaryOnly != old.IslandPrimaryOnly
             || s.IslandHideFullscreen != old.IslandHideFullscreen || s.IslandStyle != old.IslandStyle
-            || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed || s.IslandNotifications != old.IslandNotifications;
+            || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed || s.IslandNotifications != old.IslandNotifications
+            || s.IslandClaude != old.IslandClaude;
         Settings.Save(s);
+        SyncClaudeHooks(s);
         if (islandChanged) App.Instance.RestartIslandModule();
         else if (tabsChanged) App.Instance.RefreshIsland(); // apps' panels stay; only the tab bar changes
         if (phoneChanged) _ = Orange.Core.Share.PhoneBridge.RestartAsync(); // starts or stops the server
@@ -391,6 +397,17 @@ public partial class SettingsWindow : Window
 
         Autostart.Set(AutostartBox.IsChecked == true);
         Close();
+    }
+
+    /// <summary>Claude Code reports to the island only while both are on; otherwise Orange's hooks are taken out.</summary>
+    private static void SyncClaudeHooks(Settings s)
+    {
+        string? error = s.IslandEnabled && s.IslandClaude
+            ? Orange.Island.ClaudeHooks.Install(s.IslandPort, s.IslandClaudeWait)
+            : Orange.Island.ClaudeHooks.IsInstalled() ? Orange.Island.ClaudeHooks.Uninstall() : null;
+        if (error is not null)
+            System.Windows.MessageBox.Show(Loc.F("Could not update Claude Code's settings: {0}", error), "Orange",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
     }
 
     /// <summary>One box per tab: Music, AI usage, and the panels apps have published (or that were hidden before).</summary>

@@ -27,6 +27,8 @@ internal sealed class IslandModule : IDisposable
     private bool _pending;
 
     public IslandHub Hub { get; } = new();
+    /// <summary>Claude Code sessions (its HTTP hooks), or null when that tab is off.</summary>
+    public ClaudeSessions? Claude { get; }
     public MediaWatcher? Media { get; private set; }
     /// <summary>Last Claude usage read (AI tab), or null before the first read.</summary>
     public AiUsage? AiUsage { get; private set; }
@@ -62,7 +64,9 @@ internal sealed class IslandModule : IDisposable
     public IslandModule(Dispatcher ui)
     {
         _ui = ui;
-        _api = new IslandApi(Hub);
+        if (Settings.Current.IslandClaude)
+            Claude = new ClaudeSessions(Hub) { PermissionWait = TimeSpan.FromSeconds(Settings.Current.IslandClaudeWait) };
+        _api = new IslandApi(Hub, Claude);
         _pausedHide = new DispatcherTimer(DispatcherPriority.Background, ui);
         _pausedHide.Tick += (_, _) => { _pausedHide.Stop(); Refresh(); };
         _noticeExpiry = new DispatcherTimer(DispatcherPriority.Background, ui);

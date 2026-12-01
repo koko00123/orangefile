@@ -99,3 +99,10 @@ not. See `extensions/vivaldi-downloads` for an example.
 ## Check that the island is there
 
 `GET /island/v1` → `{ "name": "Orange Island", "version": 1 }`
+
+## Claude Code (built in)
+
+With *Claude Code tab* on (Settings → Dynamic island), Orange adds HTTP hooks to `~/.claude/settings.json`
+that post Claude Code's events to `POST /island/v1/claude/hook`. A `PermissionRequest` is held until the user
+clicks Allow / Deny / Terminal in the island, or until `IslandClaudeWait` seconds pass (then Claude Code asks in
+the terminal as usual). The app name `Claude` is reserved: outside apps get `403` when they write to it.

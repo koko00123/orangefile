@@ -92,14 +92,20 @@ public sealed class IslandHub : IDisposable
 
     public void Send(string app, string id, string? action, string? item = null, bool? done = null)
     {
+        IslandEvent ev;
         lock (_lock)
         {
             if (!_events.TryGetValue(app, out var list)) _events[app] = list = [];
-            list.Add(new IslandEvent(++_seq, id, action, item, done));
+            list.Add(ev = new IslandEvent(++_seq, id, action, item, done));
             if (list.Count > 50) list.RemoveRange(0, list.Count - 50);
             if (_waiters.Remove(app, out var w)) w.TrySetResult();
         }
+        try { Clicked?.Invoke(app, ev); }
+        catch (Exception ex) { Orange.Core.JobRunner.Log($"Island: click handler failed: {ex.Message}"); }
     }
+
+    /// <summary>A click, for listeners inside Orange (Claude Code approvals); outside apps use the long-poll.</summary>
+    public event Action<string, IslandEvent>? Clicked;
 
     /// <summary>Events after <paramref name="after"/>, waiting up to <paramref name="wait"/> for a new one.</summary>
     public async Task<(long Seq, List<IslandEvent> Events)> WaitEventsAsync(string app, long after, TimeSpan wait, CancellationToken ct)

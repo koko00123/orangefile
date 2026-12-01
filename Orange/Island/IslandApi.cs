@@ -21,9 +21,17 @@ public sealed partial class IslandApi
     public const string Header = "X-Orange-Island";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly IslandHub _hub;
+    private readonly ClaudeSessions? _claude;
     private WebApplication? _server;
 
-    public IslandApi(IslandHub hub) => _hub = hub;
+    public IslandApi(IslandHub hub, ClaudeSessions? claude = null)
+    {
+        _hub = hub;
+        _claude = claude;
+    }
+
+    /// <summary>Orange's own panels (Claude Code): outside apps may not overwrite them with look-alike buttons.</summary>
+    private static bool Reserved(string app) => app.Equals(ClaudeSessions.App, StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,40}$")]
     private static partial Regex Name();
@@ -58,8 +66,22 @@ public sealed partial class IslandApi
 
             app.MapGet("/island/v1", () => Results.Json(new { name = "Orange Island", version = 1 }));
 
+            // Claude Code's HTTP hooks (installed by ClaudeHooks). Answers at once, except a permission request,
+            // which waits for Allow / Deny in the island. An empty 2xx = no opinion: Claude Code carries on as usual.
+            app.MapPost("/island/v1/claude/hook", async (HttpContext ctx) =>
+            {
+                if (_claude is null) return Results.NoContent();
+                // Write/Edit events carry the whole file; only a few fields are read, but the body must fit.
+                if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } max)
+                    max.MaxRequestBodySize = 64L * 1024 * 1024;
+                using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+                var answer = await _claude.HandleAsync(doc.RootElement, ctx.RequestAborted);
+                return answer is null ? Results.NoContent() : Results.Content(answer, "application/json");
+            });
+
             app.MapPut("/island/v1/apps/{app}/activities/{id}", async (string app, string id, HttpRequest req) =>
             {
+                if (Reserved(app)) return Results.StatusCode(StatusCodes.Status403Forbidden);
                 if (!Name().IsMatch(app) || !Name().IsMatch(id)) return Results.BadRequest();
                 var a = await JsonSerializer.DeserializeAsync<IslandActivity>(req.Body, Json);
                 if (a is null) return Results.BadRequest();
@@ -70,12 +92,14 @@ public sealed partial class IslandApi
 
             app.MapDelete("/island/v1/apps/{app}/activities/{id}", (string app, string id) =>
             {
+                if (Reserved(app)) return Results.StatusCode(StatusCodes.Status403Forbidden);
                 _hub.Remove(app, id);
                 return Results.NoContent();
             });
 
             app.MapPut("/island/v1/apps/{app}/panels/{id}", async (string app, string id, HttpRequest req) =>
             {
+                if (Reserved(app)) return Results.StatusCode(StatusCodes.Status403Forbidden);
                 if (!Name().IsMatch(app) || !Name().IsMatch(id)) return Results.BadRequest();
                 var p = await JsonSerializer.DeserializeAsync<IslandPanel>(req.Body, Json);
                 if (p is null) return Results.BadRequest();
@@ -86,6 +110,7 @@ public sealed partial class IslandApi
 
             app.MapDelete("/island/v1/apps/{app}/panels/{id}", (string app, string id) =>
             {
+                if (Reserved(app)) return Results.StatusCode(StatusCodes.Status403Forbidden);
                 _hub.RemovePanel(app, id);
                 return Results.NoContent();
             });

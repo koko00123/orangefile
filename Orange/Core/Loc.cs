@@ -27,6 +27,14 @@ public static class Loc
     {
         ["es"] = new()
         {
+            // Claude Code in the island
+            ["Denied from Orange's island."] = "Denegado desde la isla de Orange.", ["Needs your permission"] = "Necesita tu permiso",
+            ["Allow"] = "Permitir", ["Deny"] = "Denegar", ["Sessions"] = "Sesiones", ["Working…"] = "Trabajando…", ["Waiting for you"] = "Esperándote",
+            ["Claude needs permission"] = "Claude necesita permiso", ["Claude is working"] = "Claude está trabajando",
+            ["{0} Claude sessions working"] = "{0} sesiones de Claude trabajando",
+            ["Claude Code tab: sessions and permissions"] = "Pestaña de Claude Code: sesiones y permisos",
+            ["Adds Orange's hooks to Claude Code's settings (~/.claude/settings.json) so you can see its sessions and allow or deny its requests from the island. Unticking removes them."] = "Añade los hooks de Orange a la configuración de Claude Code (~/.claude/settings.json) para ver sus sesiones y permitir o denegar sus solicitudes desde la isla. Al desmarcarla se quitan.",
+            ["Could not update Claude Code's settings: {0}"] = "No se pudo actualizar la configuración de Claude Code: {0}",
             // Dynamic island
             ["Dynamic island"] = "Isla dinámica", ["Show the island at the top of every monitor"] = "Mostrar la isla arriba en cada monitor",
             ["Apps can show timers and buttons in it, and it shows what is playing."] = "Las apps pueden mostrar en ella temporizadores y botones, y muestra lo que está sonando.",
@@ -215,6 +223,14 @@ public static class Loc
 
         ["pt"] = new()
         {
+            // Claude Code in the island
+            ["Denied from Orange's island."] = "Negado pela ilha do Orange.", ["Needs your permission"] = "Precisa da sua permissão",
+            ["Allow"] = "Permitir", ["Deny"] = "Negar", ["Sessions"] = "Sessões", ["Working…"] = "Trabalhando…", ["Waiting for you"] = "Esperando você",
+            ["Claude needs permission"] = "Claude precisa de permissão", ["Claude is working"] = "Claude está trabalhando",
+            ["{0} Claude sessions working"] = "{0} sessões do Claude trabalhando",
+            ["Claude Code tab: sessions and permissions"] = "Aba do Claude Code: sessões e permissões",
+            ["Adds Orange's hooks to Claude Code's settings (~/.claude/settings.json) so you can see its sessions and allow or deny its requests from the island. Unticking removes them."] = "Adiciona os hooks do Orange às configurações do Claude Code (~/.claude/settings.json) para ver suas sessões e permitir ou negar seus pedidos pela ilha. Ao desmarcar, eles são removidos.",
+            ["Could not update Claude Code's settings: {0}"] = "Não foi possível atualizar as configurações do Claude Code: {0}",
             // Dynamic island
             ["Dynamic island"] = "Ilha dinâmica", ["Show the island at the top of every monitor"] = "Mostrar a ilha no topo de cada monitor",
             ["Apps can show timers and buttons in it, and it shows what is playing."] = "Os apps podem mostrar nela temporizadores e botões, e ela mostra o que está tocando.",
