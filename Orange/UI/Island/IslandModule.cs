@@ -35,7 +35,7 @@ internal sealed class IslandModule : IDisposable
     private bool _aiLoading;
 
     /// <summary>One tab of the bar under the open island.</summary>
-    public sealed record Tab(string Key, string Glyph, string Label, int? Badge);
+    public sealed record Tab(string Key, string Glyph, string Label, int? Badge, string? Icon = null);
 
     /// <summary>The tabs to show, in order: Home, Music, AI usage, then the apps' panels; minus the hidden ones.</summary>
     public IReadOnlyList<Tab> Tabs(IReadOnlyList<IslandPanel> panels)
@@ -46,7 +46,7 @@ internal sealed class IslandModule : IDisposable
         if (s.IslandAiUsage && !s.IslandHiddenTabs.Contains("ai")) tabs.Add(new("ai", IslandIcons.Glyph("ai"), Loc.T("AI usage"), null));
         foreach (var p in panels)
             if (!s.IslandHiddenTabs.Contains(p.Key))
-                tabs.Add(new(p.Key, IslandIcons.Glyph(p.Icon), p.Title.Length > 0 ? p.Title : p.Id, p.Badge is > 0 ? p.Badge : null));
+                tabs.Add(new(p.Key, IslandIcons.Glyph(p.Icon), p.Title.Length > 0 ? p.Title : p.Id, p.Badge is > 0 ? p.Badge : null, p.Icon));
         return tabs;
     }
 
@@ -65,7 +65,11 @@ internal sealed class IslandModule : IDisposable
     {
         _ui = ui;
         if (Settings.Current.IslandClaude)
-            Claude = new ClaudeSessions(Hub) { PermissionWait = TimeSpan.FromSeconds(Settings.Current.IslandClaudeWait) };
+            Claude = new ClaudeSessions(Hub)
+            {
+                PermissionWait = TimeSpan.FromSeconds(Settings.Current.IslandClaudeWait),
+                ShowMascot = Settings.Current.IslandClaudeMascot,
+            };
         _api = new IslandApi(Hub, Claude);
         _pausedHide = new DispatcherTimer(DispatcherPriority.Background, ui);
         _pausedHide.Tick += (_, _) => { _pausedHide.Stop(); Refresh(); };

@@ -296,7 +296,9 @@ internal sealed class IslandWindow : Window
             if (!first) row.Children.Add(Spacer());
             first = false;
             var accent = Accent(p.Accent, Blue);
-            if (live.Progress is { } f) row.Children.Add(Ring(f, accent, 16, 2.5, null, Margin: new Thickness(0, 0, 8, 0)));
+            if (p.Mascot is { } mood) row.Children.Add(Spaced(Mascot.Create(mood, 28), new Thickness(-4, 0, 6, 0)));
+            else if (p.Icon == "claude") row.Children.Add(Spaced(Mascot.ClaudeMark(14), new Thickness(0, 0, 8, 0)));
+            else if (live.Progress is { } f) row.Children.Add(Ring(f, accent, 16, 2.5, null, Margin: new Thickness(0, 0, 8, 0)));
             else row.Children.Add(new TextBlock { Text = IslandIcons.Glyph(p.Icon), FontFamily = Icons, FontSize = 13, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
             row.Children.Add(Label(live.Text, 12.5, Text, maxWidth: 200));
             if (live.Progress is { } pf) row.Children.Add(Label($"{pf * 100:0} %", 12.5, Muted, margin: new Thickness(8, 0, 0, 0)));
@@ -327,8 +329,13 @@ internal sealed class IslandWindow : Window
     {
         var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
         if (_notices.Count > 0) cards.Children.Add(MakeCard(BuildNotices()));
+        if (_panels.FirstOrDefault(p => p.IsClaude) is { } claude && _owner.Tabs(_panels).Any(t => t.Key == claude.Key))
+        {
+            if (cards.Children.Count > 0) cards.Children.Add(new Border { Width = Gap });
+            cards.Children.Add(MakeCard(BuildClaudeCard(claude)));
+        }
         // The island fits two cards side by side.
-        foreach (var a in _acts.Take(2 - cards.Children.Count))
+        foreach (var a in _acts.Take(Math.Max(0, 2 - CardCount(cards))))
         {
             if (cards.Children.Count > 0) cards.Children.Add(new Border { Width = Gap });
             cards.Children.Add(MakeCard(BuildActivity(a)));
@@ -343,6 +350,44 @@ internal sealed class IslandWindow : Window
         return cards;
     }
 
+    /// <summary>Home's Claude Code card: the mascot, what Claude is doing, and Allow / Deny for the first
+    /// permission request. Clicking the card (not a button) opens the Claude Code tab.</summary>
+    private FrameworkElement BuildClaudeCard(IslandPanel panel)
+    {
+        var accent = Accent(panel.Accent, Blue);
+        var dock = new DockPanel { Width = Inner, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        var face = panel.Mascot is { } mood ? Mascot.Create(mood, 56) : Mascot.ClaudeMark(28);
+        face.Margin = new Thickness(-6, -4, 8, 0);
+        face.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(face, Dock.Left);
+        dock.Children.Add(face);
+
+        var text = new StackPanel();
+        text.Children.Add(Label("Claude Code", 13.5, Text, bold: true));
+        text.Children.Add(Label(panel.Live?.Text ?? Loc.T("Waiting for your next message"), 11.5, Muted, margin: new Thickness(0, 1, 0, 4), wrap: true));
+        var sections = panel.Sections ?? [];
+        var ask = sections.Count > 1 ? sections[0].Rows?.FirstOrDefault() : null; // the "needs your permission" section comes first
+        if (ask is not null)
+        {
+            text.Children.Add(Label(ask.Title, 12, Text, wrap: true, margin: new Thickness(0, 2, 0, 4)));
+            var acts = new WrapPanel { Margin = new Thickness(-4, 0, 0, 0) };
+            foreach (var a in ask.Actions ?? []) acts.Children.Add(ActionPill(panel, ask.Id, a, accent, small: true));
+            text.Children.Add(acts);
+        }
+        else
+            foreach (var r in sections.LastOrDefault()?.Rows?.Take(3) ?? [])
+                text.Children.Add(Label(r.Title + " · " + r.Subtitle, 11.5, Muted, maxWidth: Inner - 60));
+        dock.Children.Add(text);
+        dock.MouseLeftButtonUp += (_, e) => { e.Handled = true; SelectTab(panel.Key); };
+        return dock;
+    }
+
+    private static T Spaced<T>(T e, Thickness margin) where T : FrameworkElement
+    {
+        e.Margin = margin;
+        return e;
+    }
+
     // ── Tabs ──────────────────────────────────────────────────────────────
 
     private void BuildTabs(IReadOnlyList<IslandModule.Tab> tabs)
@@ -353,7 +398,8 @@ internal sealed class IslandWindow : Window
         {
             bool active = t.Key == _tab;
             var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            inner.Children.Add(new TextBlock { Text = t.Glyph, FontFamily = Icons, FontSize = 14, Foreground = active ? Text : Muted, VerticalAlignment = VerticalAlignment.Center });
+            inner.Children.Add(t.Icon == "claude" ? Mascot.ClaudeMark(15)
+                : new TextBlock { Text = t.Glyph, FontFamily = Icons, FontSize = 14, Foreground = active ? Text : Muted, VerticalAlignment = VerticalAlignment.Center });
             if (active) inner.Children.Add(Label(t.Label, 12.5, Text, bold: true, maxWidth: 120, margin: new Thickness(7, 0, 0, 0)));
             var grid = new Grid { Children = { inner } };
             if (t.Badge is { } n)
@@ -557,6 +603,13 @@ internal sealed class IslandWindow : Window
     {
         var wrap = new StackPanel { Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
         var accent = Accent(panel.Accent, Blue);
+        if (panel.Mascot is { } mood)
+        {
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            head.Children.Add(Spaced(Mascot.Create(mood, 40), new Thickness(-4, 0, 6, 0)));
+            head.Children.Add(Label(panel.Live?.Text ?? Loc.T("Waiting for your next message"), 13, Text, bold: true));
+            wrap.Children.Add(head);
+        }
         var sections = (panel.Sections ?? []).Where(s => s.Rows is { Count: > 0 }).ToList();
         var cards = new WrapPanel { MaxWidth = 2 * CardW + Gap };
         if (panel.Calendar is { } cal)

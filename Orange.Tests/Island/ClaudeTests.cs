@@ -19,7 +19,11 @@ public class ClaudeTests
         Assert.Equal("demo", s.Folder);
         Assert.Equal(ClaudeSessions.State.Working, s.State);
         Assert.Equal("Bash · dotnet test", s.Doing);
-        Assert.Single(hub.Panels());
+        Assert.Equal("working", hub.Panels().Single().Mascot);
+
+        await c.HandleAsync(Ev("""{"hook_event_name":"Stop","session_id":"s1"}"""), default);
+        Assert.Equal("done", hub.Panels().Single().Mascot);
+        Assert.NotNull(hub.Panels().Single().Live);
 
         await c.HandleAsync(Ev("""{"hook_event_name":"SessionEnd","session_id":"s1"}"""), default);
         Assert.Empty(c.Snapshot());

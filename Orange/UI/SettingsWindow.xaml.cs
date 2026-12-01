@@ -83,6 +83,10 @@ public partial class SettingsWindow : Window
         IslandNotifyOptions.IsEnabled = s.IslandNotifications;
         IslandAiBox.IsChecked = s.IslandAiUsage;
         IslandClaudeBox.IsChecked = s.IslandClaude;
+        IslandMascotBox.IsChecked = s.IslandClaudeMascot;
+        IslandMascotBox.IsEnabled = s.IslandClaude;
+        IslandClaudeBox.Checked += (_, _) => IslandMascotBox.IsEnabled = true;
+        IslandClaudeBox.Unchecked += (_, _) => IslandMascotBox.IsEnabled = false;
         FillIslandTabs(s);
         IslandNotifyBox.Checked += (_, _) => IslandNotifyOptions.IsEnabled = true;
         IslandNotifyBox.Unchecked += (_, _) => IslandNotifyOptions.IsEnabled = false;
@@ -156,6 +160,7 @@ public partial class SettingsWindow : Window
         IslandAiBox.Content = T("AI usage tab (Claude)");
         IslandAiNote.Text = T("Reads Claude Code's sign-in on this PC, only when the tab is opened.");
         IslandClaudeBox.Content = T("Claude Code tab: sessions and permissions");
+        IslandMascotBox.Content = T("Show Orange's mascot");
         IslandClaudeNote.Text = T("Adds Orange's hooks to Claude Code's settings (~/.claude/settings.json) so you can see its sessions and allow or deny its requests from the island. Unticking removes them.");
         IslandTabsLabel.Text = T("Tabs under the open island:");
         foreach (var box in IslandTabsPanel.Children.OfType<CheckBox>())
@@ -380,6 +385,7 @@ public partial class SettingsWindow : Window
         // A new list: the settings clone shares the old one.
         s.IslandAiUsage = IslandAiBox.IsChecked == true;
         s.IslandClaude = IslandClaudeBox.IsChecked == true;
+        s.IslandClaudeMascot = IslandMascotBox.IsChecked == true;
         // Unticked tabs are remembered as hidden; a new list, the settings clone shares the old one.
         s.IslandHiddenTabs = IslandTabsPanel.Children.OfType<CheckBox>().Where(b => b.IsChecked != true).Select(b => (string)b.Tag).ToList();
         bool tabsChanged = s.IslandAiUsage != old.IslandAiUsage || !s.IslandHiddenTabs.SequenceEqual(old.IslandHiddenTabs);
@@ -387,7 +393,7 @@ public partial class SettingsWindow : Window
         bool islandChanged = s.IslandEnabled != old.IslandEnabled || s.IslandMedia != old.IslandMedia || s.IslandPrimaryOnly != old.IslandPrimaryOnly
             || s.IslandHideFullscreen != old.IslandHideFullscreen || s.IslandStyle != old.IslandStyle
             || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed || s.IslandNotifications != old.IslandNotifications
-            || s.IslandClaude != old.IslandClaude;
+            || s.IslandClaude != old.IslandClaude || s.IslandClaudeMascot != old.IslandClaudeMascot;
         Settings.Save(s);
         SyncClaudeHooks(s);
         if (islandChanged) App.Instance.RestartIslandModule();

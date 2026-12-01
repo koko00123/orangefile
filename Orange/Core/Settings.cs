@@ -74,6 +74,8 @@ public sealed class Settings
     public bool IslandClaude { get; set; } = false;
     /// <summary>Seconds a permission request waits for the island before Claude Code asks in the terminal.</summary>
     public int IslandClaudeWait { get; set; } = 120;
+    /// <summary>Orange's mascot beside the Claude Code sessions (collapsed island, Home, the tab).</summary>
+    public bool IslandClaudeMascot { get; set; } = true;
     /// <summary>Tabs the user turned off: "music", "ai" or an app's panel ("app/panel").</summary>
     public List<string> IslandHiddenTabs { get; set; } = [];
 

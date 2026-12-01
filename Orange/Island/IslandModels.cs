@@ -108,6 +108,12 @@ public sealed class IslandPanel
     public IslandCalendar? Calendar { get; set; }
     public int Ttl { get; set; } = 600;
 
+    /// <summary>Orange's own Claude Code panel only: the mascot's state ("working", "waiting", "done", "idle"),
+    /// or null when the mascot is turned off. Not settable through the API.</summary>
+    [JsonIgnore] public string? Mascot { get; set; }
+    /// <summary>Orange's own Claude Code panel (gets a card in Home). Not settable through the API.</summary>
+    [JsonIgnore] public bool IsClaude { get; set; }
+
     [JsonIgnore] public DateTime ExpiresUtc { get; set; }
     [JsonIgnore] public string Key => (App + "/" + Id).ToLowerInvariant();
 }

@@ -13,6 +13,8 @@ public sealed class ClaudeSessions
     public const string App = "Claude", PanelId = "sessions";
     private const int MaxSessions = 8;
     private static readonly TimeSpan Forget = TimeSpan.FromHours(6);
+    /// <summary>How long "Claude finished" (green ring) stays after a session stops.</summary>
+    private static readonly TimeSpan DoneLasts = TimeSpan.FromSeconds(6);
 
     public enum State { Working, Waiting, Idle }
 
@@ -31,7 +33,12 @@ public sealed class ClaudeSessions
     private readonly Dictionary<string, Session> _sessions = new();
     private readonly List<Pending> _pending = [];
     private readonly IslandHub _hub;
+    private readonly System.Threading.Timer _doneTimer;
+    private DateTime _doneUntilUtc;
     private long _next;
+
+    /// <summary>Show Orange's mascot for these sessions (in the collapsed island, Home and the tab).</summary>
+    public bool ShowMascot { get; set; } = true;
 
     /// <summary>How long a permission request waits for the island before Claude Code asks in the terminal.</summary>
     public TimeSpan PermissionWait { get; set; } = TimeSpan.FromSeconds(120);
@@ -40,6 +47,7 @@ public sealed class ClaudeSessions
     {
         _hub = hub;
         _hub.Clicked += OnClick;
+        _doneTimer = new System.Threading.Timer(_ => Publish()); // one shot: ends the "finished" moment
     }
 
     public IReadOnlyList<Session> Snapshot()
@@ -66,7 +74,7 @@ public sealed class ClaudeSessions
                 switch (ev)
                 {
                     case "SessionStart": s.State = State.Idle; s.Doing = null; break;
-                    case "UserPromptSubmit": s.State = State.Working; s.Doing = null; break;
+                    case "UserPromptSubmit": s.State = State.Working; s.Doing = null; _doneUntilUtc = default; break;
                     case "PreToolUse": s.State = State.Working; s.Doing = Describe(e); break;
                     case "PostToolUse": if (s.State == State.Waiting && !_pending.Any(p => p.SessionId == sid)) s.State = State.Working; break;
                     case "Notification":
@@ -75,7 +83,11 @@ public sealed class ClaudeSessions
                         if (type == "idle_prompt") { s.State = State.Idle; s.Doing = null; }
                         else if (type == "permission_prompt") s.State = State.Waiting;
                         break;
-                    case "Stop": s.State = State.Idle; s.Doing = null; DropPending(sid); break;
+                    case "Stop":
+                        s.State = State.Idle; s.Doing = null; DropPending(sid);
+                        _doneUntilUtc = DateTime.UtcNow + DoneLasts;
+                        _doneTimer.Change(DoneLasts + TimeSpan.FromMilliseconds(50), Timeout.InfiniteTimeSpan);
+                        break;
                 }
             }
         }
@@ -222,15 +234,20 @@ public sealed class ClaudeSessions
 
         int waiting = _pending.Count;
         int working = _sessions.Values.Count(s => s.State == State.Working);
+        bool done = waiting == 0 && working == 0 && DateTime.UtcNow < _doneUntilUtc;
+        string mood = waiting > 0 ? "waiting" : working > 0 ? "working" : done ? "done" : "idle";
         return new IslandPanel
         {
+            IsClaude = true,
+            Mascot = ShowMascot ? mood : null,
             Id = PanelId,
             Title = "Claude Code",
-            Icon = "ai",
+            Icon = "claude",
             Accent = "#D97757",
             Badge = waiting > 0 ? waiting : null,
             Live = waiting > 0 ? new IslandLive { Text = Loc.T("Claude needs permission") }
                 : working > 0 ? new IslandLive { Text = working == 1 ? Loc.T("Claude is working") : Loc.F("{0} Claude sessions working", working) }
+                : done ? new IslandLive { Text = Loc.T("Claude finished") }
                 : null,
             Sections = sections,
             Ttl = 86400,
