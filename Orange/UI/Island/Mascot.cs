@@ -120,8 +120,9 @@ internal static class Mascot
         return new Viewbox { Width = size, Height = size, Child = c, VerticalAlignment = VerticalAlignment.Center };
     }
 
-    /// <summary>Claude's mark for the tab bar: a coral burst of rays (drawn, so it stays sharp at any size).</summary>
-    public static FrameworkElement ClaudeMark(double size)
+    /// <summary>Claude's mark for the tab bar: a burst of rays in one color, like the other tab icons
+    /// (drawn, so it stays sharp at any size).</summary>
+    public static FrameworkElement ClaudeMark(double size, Brush color)
     {
         var c = new Canvas { Width = 16, Height = 16 };
         const int rays = 12;
@@ -131,7 +132,7 @@ internal static class Mascot
             c.Children.Add(new Line
             {
                 X1 = 8 + 1.6 * Math.Cos(a), Y1 = 8 + 1.6 * Math.Sin(a), X2 = 8 + outer * Math.Cos(a), Y2 = 8 + outer * Math.Sin(a),
-                Stroke = Coral, StrokeThickness = 1.7, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Stroke = color, StrokeThickness = 1.7, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             });
         }
         return new Viewbox { Width = size, Height = size, Child = c, VerticalAlignment = VerticalAlignment.Center };

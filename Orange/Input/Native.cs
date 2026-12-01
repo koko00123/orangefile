@@ -416,6 +416,105 @@ internal static class Native
         void GetCurrentFolderFlags(out uint flags);
     }
 
+    // ── Bringing a Claude Code session's window to the front (Island/ClaudeSessions) ──
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+    public const int SW_RESTORE = 9;
+
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+
+    public const uint GA_ROOTOWNER = 3;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool AttachConsole(uint processId);
+
+    [DllImport("kernel32.dll")]
+    public static extern bool FreeConsole();
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetConsoleWindow();
+
+    [DllImport("kernel32.dll")]
+    public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+    public const uint TH32CS_SNAPPROCESS = 0x2;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct PROCESSENTRY32W
+    {
+        public uint dwSize, cntUsage, th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool Process32FirstW(IntPtr snapshot, ref PROCESSENTRY32W entry);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool Process32NextW(IntPtr snapshot, ref PROCESSENTRY32W entry);
+
+    /// <summary>Process id → parent process id, for every running process.</summary>
+    public static Dictionary<uint, uint> ParentProcesses()
+    {
+        var map = new Dictionary<uint, uint>();
+        var snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return map;
+        try
+        {
+            var e = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32W>() };
+            for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e))
+                map[e.th32ProcessID] = e.th32ParentProcessID;
+        }
+        finally { CloseHandle(snap); }
+        return map;
+    }
+
+    [DllImport("iphlpapi.dll")]
+    private static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool sort, int af, int tableClass, uint reserved);
+    private const int AF_INET = 2, TCP_TABLE_OWNER_PID_CONNECTIONS = 4;
+
+    /// <summary>The process on this PC that owns the loopback TCP connection from <paramref name="clientPort"/>
+    /// to <paramref name="serverPort"/> (who is calling Orange's local API), or 0.</summary>
+    public static uint LoopbackClientProcess(int clientPort, int serverPort)
+    {
+        int size = 0;
+        GetExtendedTcpTable(IntPtr.Zero, ref size, false, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+        for (int attempt = 0; attempt < 3 && size > 0; attempt++)
+        {
+            var buf = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (GetExtendedTcpTable(buf, ref size, false, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) != 0) continue; // grew: retry
+                int count = Marshal.ReadInt32(buf);
+                // MIB_TCPROW_OWNER_PID: state, localAddr, localPort, remoteAddr, remotePort, owningPid (6 × 4 bytes).
+                for (int i = 0; i < count; i++)
+                {
+                    var row = buf + 4 + i * 24;
+                    int local = Port(Marshal.ReadInt32(row, 8)), remote = Port(Marshal.ReadInt32(row, 16));
+                    if (local == clientPort && remote == serverPort) return (uint)Marshal.ReadInt32(row, 20);
+                }
+                return 0;
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+        return 0;
+        static int Port(int raw) => ((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF); // network byte order
+    }
+
     public static bool IsDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     /// <summary>File name (e.g. "explorer.exe") of the process that owns the window under a screen point, or null.</summary>

@@ -27,7 +27,8 @@ public class ClaudeTests
 
         await c.HandleAsync(Ev("""{"hook_event_name":"SessionEnd","session_id":"s1"}"""), default);
         Assert.Empty(c.Snapshot());
-        Assert.Empty(hub.Panels());
+        // The "Code" tab stays (it also holds the usage), with no rows.
+        Assert.Empty(hub.Panels().Single().Sections!.Where(s => s.Rows is { Count: > 0 }));
     }
 
     [Theory]

@@ -25,6 +25,8 @@ public sealed class ClaudeSessions
         public State State = State.Idle;
         public string? Doing;
         public DateTime SeenUtc;
+        /// <summary>The Claude Code process (found from the hook's connection), to bring its window forward.</summary>
+        public uint Pid;
     }
 
     private sealed record Pending(string Id, string SessionId, string Tool, string What, TaskCompletionSource<string?> Answer);
@@ -58,12 +60,16 @@ public sealed class ClaudeSessions
     public int PendingCount { get { lock (_lock) return _pending.Count; } }
 
     /// <summary>One hook event from Claude Code. Returns the JSON to answer with, or null for "no opinion".
-    /// Only PermissionRequest waits (for the island's answer); the rest return at once.</summary>
-    public async Task<string?> HandleAsync(JsonElement e, CancellationToken ct)
+    /// Only PermissionRequest waits (for the island's answer); the rest return at once.
+    /// <paramref name="caller"/> finds the sending process; it is asked once per session (and on SessionStart).</summary>
+    public async Task<string?> HandleAsync(JsonElement e, CancellationToken ct, Func<uint>? caller = null)
     {
         string ev = Str(e, "hook_event_name") ?? "";
         string sid = Str(e, "session_id") ?? "";
         if (sid.Length == 0) return null;
+        bool needPid;
+        lock (_lock) needPid = ev == "SessionStart" || !_sessions.TryGetValue(sid, out var known) || known.Pid == 0;
+        uint pid = needPid && caller is not null ? SafePid(caller) : 0;
 
         lock (_lock)
         {
@@ -71,6 +77,7 @@ public sealed class ClaudeSessions
             else
             {
                 var s = Touch(sid, Str(e, "cwd"));
+                if (pid != 0) s.Pid = pid;
                 switch (ev)
                 {
                     case "SessionStart": s.State = State.Idle; s.Doing = null; break;
@@ -122,10 +129,24 @@ public sealed class ClaudeSessions
         return answer;
     }
 
-    /// <summary>Allow / Deny / "Ask in terminal" clicked on a pending row.</summary>
+    private static uint SafePid(Func<uint> caller)
+    {
+        try { return caller(); }
+        catch (Exception ex) { JobRunner.Log($"Claude: could not tell which process sent a hook: {ex.Message}"); return 0; }
+    }
+
+    /// <summary>Allow / Deny / "Ask in terminal" clicked on a pending row, or a session row clicked ("open").
+    /// Clicks come from the island, on the UI thread.</summary>
     private void OnClick(string app, IslandEvent ev)
     {
         if (!app.Equals(App, StringComparison.OrdinalIgnoreCase) || ev.Item is null) return;
+        if (ev.Action == "open")
+        {
+            uint pid;
+            lock (_lock) pid = _sessions.TryGetValue(ev.Item, out var s) ? s.Pid : 0;
+            Orange.Input.SessionWindow.Focus(pid);
+            return;
+        }
         Pending? p;
         lock (_lock) p = _pending.FirstOrDefault(x => x.Id == ev.Item);
         if (p is null) return;
@@ -185,13 +206,12 @@ public sealed class ClaudeSessions
     private static string? Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    /// <summary>Redraws the island's Claude panel (or removes it when no session is left).</summary>
+    /// <summary>Redraws the island's "Code" tab. It stays with no session too: it also holds the Claude usage.</summary>
     public void Publish()
     {
-        IslandPanel? panel;
-        lock (_lock) panel = _sessions.Count == 0 ? null : BuildPanel();
-        if (panel is null) _hub.RemovePanel(App, PanelId);
-        else _hub.SetPanel(App, panel);
+        IslandPanel panel;
+        lock (_lock) panel = BuildPanel();
+        _hub.SetPanel(App, panel);
     }
 
     private IslandPanel BuildPanel()
@@ -215,7 +235,8 @@ public sealed class ClaudeSessions
                     ],
                 }).ToList(),
             });
-        sections.Add(new IslandSection
+        if (_sessions.Count > 0)
+            sections.Add(new IslandSection
         {
             Title = Loc.T("Sessions"),
             Rows = _sessions.Values.OrderByDescending(s => s.SeenUtc).Select(s => new IslandRow
@@ -229,6 +250,7 @@ public sealed class ClaudeSessions
                     _ => Loc.T("Done"),
                 },
                 Accent = s.State switch { State.Working => "#D97757", State.Waiting => "#E8A33D", _ => "#6FBF73" },
+                Opens = s.Pid != 0,
             }).ToList(),
         });
 
@@ -241,7 +263,8 @@ public sealed class ClaudeSessions
             IsClaude = true,
             Mascot = ShowMascot ? mood : null,
             Id = PanelId,
-            Title = "Claude Code",
+            Title = "Code",
+            Empty = Loc.T("No Claude Code sessions right now."),
             Icon = "claude",
             Accent = "#D97757",
             Badge = waiting > 0 ? waiting : null,

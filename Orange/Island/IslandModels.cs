@@ -150,6 +150,8 @@ public sealed class IslandRow
     /// <summary>0..1 progress bar under the row; null = none.</summary>
     public double? Progress { get; set; }
     public List<IslandAction>? Actions { get; set; }
+    /// <summary>Orange's own rows (Claude Code sessions): clicking the row sends action "open". Not settable through the API.</summary>
+    [JsonIgnore] public bool Opens { get; set; }
 }
 
 /// <summary>Icon names apps may use, mapped to Segoe Fluent Icons glyphs.</summary>

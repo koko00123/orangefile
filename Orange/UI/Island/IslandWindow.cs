@@ -297,7 +297,7 @@ internal sealed class IslandWindow : Window
             first = false;
             var accent = Accent(p.Accent, Blue);
             if (p.Mascot is { } mood) row.Children.Add(Spaced(Mascot.Create(mood, 28), new Thickness(-4, 0, 6, 0)));
-            else if (p.Icon == "claude") row.Children.Add(Spaced(Mascot.ClaudeMark(14), new Thickness(0, 0, 8, 0)));
+            else if (p.Icon == "claude") row.Children.Add(Spaced(Mascot.ClaudeMark(14, Text), new Thickness(0, 0, 8, 0)));
             else if (live.Progress is { } f) row.Children.Add(Ring(f, accent, 16, 2.5, null, Margin: new Thickness(0, 0, 8, 0)));
             else row.Children.Add(new TextBlock { Text = IslandIcons.Glyph(p.Icon), FontFamily = Icons, FontSize = 13, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
             row.Children.Add(Label(live.Text, 12.5, Text, maxWidth: 200));
@@ -329,7 +329,8 @@ internal sealed class IslandWindow : Window
     {
         var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
         if (_notices.Count > 0) cards.Children.Add(MakeCard(BuildNotices()));
-        if (_panels.FirstOrDefault(p => p.IsClaude) is { } claude && _owner.Tabs(_panels).Any(t => t.Key == claude.Key))
+        if (_panels.FirstOrDefault(p => p.IsClaude) is { } claude && claude.Sections?.Any(s => s.Rows is { Count: > 0 }) == true
+            && _owner.Tabs(_panels).Any(t => t.Key == claude.Key))
         {
             if (cards.Children.Count > 0) cards.Children.Add(new Border { Width = Gap });
             cards.Children.Add(MakeCard(BuildClaudeCard(claude)));
@@ -356,7 +357,7 @@ internal sealed class IslandWindow : Window
     {
         var accent = Accent(panel.Accent, Blue);
         var dock = new DockPanel { Width = Inner, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        var face = panel.Mascot is { } mood ? Mascot.Create(mood, 56) : Mascot.ClaudeMark(28);
+        var face = panel.Mascot is { } mood ? Mascot.Create(mood, 56) : Mascot.ClaudeMark(28, Text);
         face.Margin = new Thickness(-6, -4, 8, 0);
         face.VerticalAlignment = VerticalAlignment.Top;
         DockPanel.SetDock(face, Dock.Left);
@@ -376,7 +377,18 @@ internal sealed class IslandWindow : Window
         }
         else
             foreach (var r in sections.LastOrDefault()?.Rows?.Take(3) ?? [])
-                text.Children.Add(Label(r.Title + " · " + r.Subtitle, 11.5, Muted, maxWidth: Inner - 60));
+            {
+                var line = Label(r.Title + " · " + r.Subtitle, 11.5, Muted, maxWidth: Inner - 60);
+                if (r.Opens)
+                {
+                    var row = r;
+                    line.ToolTip = Loc.T("Open its window");
+                    line.MouseEnter += (_, _) => line.Foreground = Text;
+                    line.MouseLeave += (_, _) => line.Foreground = Muted;
+                    line.MouseLeftButtonUp += (_, e) => { e.Handled = true; _owner.Hub.Send(panel.App, panel.Id, "open", row.Id); };
+                }
+                text.Children.Add(line);
+            }
         dock.Children.Add(text);
         dock.MouseLeftButtonUp += (_, e) => { e.Handled = true; SelectTab(panel.Key); };
         return dock;
@@ -398,7 +410,7 @@ internal sealed class IslandWindow : Window
         {
             bool active = t.Key == _tab;
             var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            inner.Children.Add(t.Icon == "claude" ? Mascot.ClaudeMark(15)
+            inner.Children.Add(t.Icon == "claude" ? Mascot.ClaudeMark(15, active ? Text : Muted)
                 : new TextBlock { Text = t.Glyph, FontFamily = Icons, FontSize = 14, Foreground = active ? Text : Muted, VerticalAlignment = VerticalAlignment.Center });
             if (active) inner.Children.Add(Label(t.Label, 12.5, Text, bold: true, maxWidth: 120, margin: new Thickness(7, 0, 0, 0)));
             var grid = new Grid { Children = { inner } };
@@ -431,7 +443,7 @@ internal sealed class IslandWindow : Window
         _tab = key;
         _tabChanged = true;
         _armed = null;
-        if (key == "ai") _owner.RequestAiUsage();
+        if (key == "ai" || (_panels.FirstOrDefault(p => p.Key == key)?.IsClaude == true && _owner.UsageShown)) _owner.RequestAiUsage();
         Rebuild();
     }
 
@@ -505,6 +517,13 @@ internal sealed class IslandWindow : Window
     private FrameworkElement BuildAiTab()
     {
         var wrap = new StackPanel { Margin = new Thickness(Gap + 4, _notch ? 10 : 12, Gap + 4, Gap + 4) };
+        wrap.Children.Add(UsageCard());
+        return wrap;
+    }
+
+    /// <summary>Claude plan usage: the 5-hour session and the week, as two gauges.</summary>
+    private Border UsageCard()
+    {
         var p = new StackPanel();
         var head = new DockPanel();
         var u = _owner.AiUsage;
@@ -531,8 +550,7 @@ internal sealed class IslandWindow : Window
         }
         var card = MakeCard(p);
         card.Width = 540; // two gauges side by side
-        wrap.Children.Add(card);
-        return wrap;
+        return card;
     }
 
     private static UIElement UsageGauge(string title, double? used, DateTimeOffset? resets)
@@ -607,7 +625,8 @@ internal sealed class IslandWindow : Window
         {
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
             head.Children.Add(Spaced(Mascot.Create(mood, 40), new Thickness(-4, 0, 6, 0)));
-            head.Children.Add(Label(panel.Live?.Text ?? Loc.T("Waiting for your next message"), 13, Text, bold: true));
+            bool any = panel.Sections?.Any(s => s.Rows is { Count: > 0 }) == true;
+            head.Children.Add(Label(panel.Live?.Text ?? (any ? Loc.T("Waiting for your next message") : "Claude Code"), 13, Text, bold: true));
             wrap.Children.Add(head);
         }
         var sections = (panel.Sections ?? []).Where(s => s.Rows is { Count: > 0 }).ToList();
@@ -642,6 +661,14 @@ internal sealed class IslandWindow : Window
             cards.Children.Add(card);
         }
         wrap.Children.Add(cards);
+        if (panel.IsClaude && _owner.UsageShown)
+        {
+            if (_owner.AiUsage is null) _owner.RequestAiUsage(); // opened straight on this tab
+            var usage = UsageCard();
+            usage.Width = 2 * CardW + Gap;
+            usage.Margin = new Thickness(0, 0, 0, Gap);
+            wrap.Children.Add(usage);
+        }
         if (panel.Actions is { Count: > 0 })
         {
             var bar = new WrapPanel { Margin = new Thickness(-3, -4, -3, 0) };
@@ -745,7 +772,18 @@ internal sealed class IslandWindow : Window
                 Child = new Border { Height = 3, CornerRadius = new CornerRadius(1.5), Background = accent, HorizontalAlignment = HorizontalAlignment.Left,
                     Width = Math.Max(0, (Inner - 40) * f) } });
         line.Children.Add(text);
-        return new Border { Child = line, Padding = new Thickness(0, 5, 0, 5), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+        var rowBorder = new Border { Child = line, Padding = new Thickness(0, 5, 0, 5), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+        if (r.Opens)
+        {
+            // Claude Code session: the row brings its window to the front.
+            rowBorder.Background = Brushes.Transparent;
+            rowBorder.Cursor = Cursors.Hand;
+            rowBorder.ToolTip = Loc.T("Open its window");
+            rowBorder.MouseEnter += (_, _) => title.TextDecorations = TextDecorations.Underline;
+            rowBorder.MouseLeave += (_, _) => title.TextDecorations = null;
+            rowBorder.MouseLeftButtonUp += (_, e) => { e.Handled = true; _owner.Hub.Send(panel.App, panel.Id, "open", r.Id); };
+        }
+        return rowBorder;
     }
 
     private Border ActionPill(IslandPanel panel, string? rowId, IslandAction act, Brush accent, bool small = false)

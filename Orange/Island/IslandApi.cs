@@ -75,7 +75,8 @@ public sealed partial class IslandApi
                 if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } max)
                     max.MaxRequestBodySize = 64L * 1024 * 1024;
                 using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
-                var answer = await _claude.HandleAsync(doc.RootElement, ctx.RequestAborted);
+                int client = ctx.Connection.RemotePort, server = ctx.Connection.LocalPort;
+                var answer = await _claude.HandleAsync(doc.RootElement, ctx.RequestAborted, () => Orange.Input.Native.LoopbackClientProcess(client, server));
                 return answer is null ? Results.NoContent() : Results.Content(answer, "application/json");
             });
 

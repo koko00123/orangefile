@@ -35,7 +35,7 @@ public static class Loc
             ["Claude Code tab: sessions and permissions"] = "Pestaña de Claude Code: sesiones y permisos",
             ["Adds Orange's hooks to Claude Code's settings (~/.claude/settings.json) so you can see its sessions and allow or deny its requests from the island. Unticking removes them."] = "Añade los hooks de Orange a la configuración de Claude Code (~/.claude/settings.json) para ver sus sesiones y permitir o denegar sus solicitudes desde la isla. Al desmarcarla se quitan.",
             ["Could not update Claude Code's settings: {0}"] = "No se pudo actualizar la configuración de Claude Code: {0}",
-            ["Claude finished"] = "Claude terminó", ["Waiting for your next message"] = "Esperando tu próximo mensaje", ["Show Orange's mascot"] = "Mostrar la mascota de Orange",
+            ["Claude finished"] = "Claude terminó", ["Waiting for your next message"] = "Esperando tu próximo mensaje", ["Show Orange's mascot"] = "Mostrar la mascota de Orange", ["Open its window"] = "Abrir su ventana", ["No Claude Code sessions right now."] = "No hay sesiones de Claude Code ahora.",
             // Dynamic island
             ["Dynamic island"] = "Isla dinámica", ["Show the island at the top of every monitor"] = "Mostrar la isla arriba en cada monitor",
             ["Apps can show timers and buttons in it, and it shows what is playing."] = "Las apps pueden mostrar en ella temporizadores y botones, y muestra lo que está sonando.",
@@ -232,7 +232,7 @@ public static class Loc
             ["Claude Code tab: sessions and permissions"] = "Aba do Claude Code: sessões e permissões",
             ["Adds Orange's hooks to Claude Code's settings (~/.claude/settings.json) so you can see its sessions and allow or deny its requests from the island. Unticking removes them."] = "Adiciona os hooks do Orange às configurações do Claude Code (~/.claude/settings.json) para ver suas sessões e permitir ou negar seus pedidos pela ilha. Ao desmarcar, eles são removidos.",
             ["Could not update Claude Code's settings: {0}"] = "Não foi possível atualizar as configurações do Claude Code: {0}",
-            ["Claude finished"] = "Claude terminou", ["Waiting for your next message"] = "Esperando sua próxima mensagem", ["Show Orange's mascot"] = "Mostrar o mascote do Orange",
+            ["Claude finished"] = "Claude terminou", ["Waiting for your next message"] = "Esperando sua próxima mensagem", ["Show Orange's mascot"] = "Mostrar o mascote do Orange", ["Open its window"] = "Abrir a janela", ["No Claude Code sessions right now."] = "Nenhuma sessão do Claude Code agora.",
             // Dynamic island
             ["Dynamic island"] = "Ilha dinâmica", ["Show the island at the top of every monitor"] = "Mostrar a ilha no topo de cada monitor",
             ["Apps can show timers and buttons in it, and it shows what is playing."] = "Os apps podem mostrar nela temporizadores e botões, e ela mostra o que está tocando.",

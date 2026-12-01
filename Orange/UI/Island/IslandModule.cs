@@ -43,12 +43,16 @@ internal sealed class IslandModule : IDisposable
         var s = Settings.Current;
         var tabs = new List<Tab> { new("home", IslandIcons.Glyph("home"), Loc.T("Home"), null) };
         if (Media is not null && !s.IslandHiddenTabs.Contains("music")) tabs.Add(new("music", IslandIcons.Glyph("music"), Loc.T("Music"), null));
-        if (s.IslandAiUsage && !s.IslandHiddenTabs.Contains("ai")) tabs.Add(new("ai", IslandIcons.Glyph("ai"), Loc.T("AI usage"), null));
+        // With the Claude Code tab on, the usage lives inside its "Code" tab instead of a tab of its own.
+        if (Claude is null && UsageShown) tabs.Add(new("ai", IslandIcons.Glyph("ai"), Loc.T("AI usage"), null));
         foreach (var p in panels)
             if (!s.IslandHiddenTabs.Contains(p.Key))
                 tabs.Add(new(p.Key, IslandIcons.Glyph(p.Icon), p.Title.Length > 0 ? p.Title : p.Id, p.Badge is > 0 ? p.Badge : null, p.Icon));
         return tabs;
     }
+
+    /// <summary>Claude's usage is on and its tab ("ai") isn't hidden: shown in the AI tab, or inside "Code".</summary>
+    public bool UsageShown => Settings.Current.IslandAiUsage && !Settings.Current.IslandHiddenTabs.Contains("ai");
 
     /// <summary>The AI tab opened: read the usage again if the last read is over a minute old. UI thread.</summary>
     public async void RequestAiUsage()
@@ -101,6 +105,7 @@ internal sealed class IslandModule : IDisposable
             _notifications.Arrived += AddNotice;
             _ = _notifications.StartAsync();
         }
+        Claude?.Publish(); // the "Code" tab is there before the first session
         Refresh();
     }
 
