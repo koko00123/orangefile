@@ -178,9 +178,12 @@ public static class PhoneBridge
 
         _ = App.Instance.Dispatcher.BeginInvoke(() =>
         {
-            JobRunner.Remember(saved[^1]);
+            var last = saved[^1];
+            JobRunner.Remember(last);
+            // Clicking it (balloon or island) opens the folder with the file selected.
             App.Instance.Notify(Loc.T("Received from your phone"),
-                saved.Count == 1 ? System.IO.Path.GetFileName(saved[0]) : Loc.F("{0} files", saved.Count), force: true);
+                saved.Count == 1 ? System.IO.Path.GetFileName(saved[0]) : Loc.F("{0} files", saved.Count), force: true,
+                onClick: () => JobRunner.Reveal(last));
         });
         return Results.Ok(new { saved = saved.Select(System.IO.Path.GetFileName) });
     }

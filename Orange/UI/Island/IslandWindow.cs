@@ -60,6 +60,12 @@ internal sealed class IslandWindow : Window
     private Size _target;
     private string? _armed; // "app/activity/action" waiting for its confirming second click
     private DispatcherTimer? _armTimer;
+    // A new notification first grows the collapsed island to show it whole, then it shrinks back to one line.
+    private static readonly TimeSpan PeekLasts = TimeSpan.FromSeconds(3.5);
+    private const double PeekW = 360;
+    private readonly DispatcherTimer _peekEnd;
+    private uint _peekId;
+    private bool _peeking, _peekChanged;
 
     public PixelRect Monitor => _monitor;
     public bool IsOpen => _open;
@@ -111,7 +117,9 @@ internal sealed class IslandWindow : Window
         _tick.Tick += (_, _) => RunTickers();
         _closeDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         _closeDelay.Tick += (_, _) => { _closeDelay.Stop(); _open = false; _armed = null; Rebuild(); };
-        _shape.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) { _open = true; Rebuild(); } };
+        _peekEnd = new DispatcherTimer { Interval = PeekLasts };
+        _peekEnd.Tick += (_, _) => EndPeek();
+        _shape.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) { _open = true; _peeking = false; _peekEnd.Stop(); Rebuild(); } };
         _shape.MouseLeave += (_, _) => _closeDelay.Start();
         // Moving from the island down to its tabs crosses a small gap: the close delay covers it.
         _tabsBar.MouseEnter += (_, _) => _closeDelay.Stop();
@@ -166,6 +174,38 @@ internal sealed class IslandWindow : Window
         _media = media;
         _notices = notices;
         _panels = panels;
+        if (notices.Count == 0) { _peeking = false; _peekEnd.Stop(); }
+        else if (notices[0].Id != _peekId)
+        {
+            _peekId = notices[0].Id;
+            // Only a notice that just arrived (not one already listed when the window was made), and not while open.
+            if (!_open && IslandTime.NowMs - notices[0].AtMs < 2000)
+            {
+                _peeking = _peekChanged = true;
+                _peekEnd.Stop();
+                _peekEnd.Interval = TimeSpan.FromMilliseconds(PeekLasts.TotalMilliseconds * Math.Max(1, _speed));
+                _peekEnd.Start();
+            }
+        }
+        Rebuild();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // Windows are remade when displays change: no timer may rebuild (and Show) a closed one.
+        _peekEnd.Stop();
+        _closeDelay.Stop();
+        _tick.Stop();
+        _armTimer?.Stop();
+        base.OnClosed(e);
+    }
+
+    private void EndPeek()
+    {
+        _peekEnd.Stop();
+        if (!_peeking) return;
+        _peeking = false;
+        _peekChanged = true;
         Rebuild();
     }
 
@@ -205,16 +245,17 @@ internal sealed class IslandWindow : Window
         bool showTabs = _open && tabs.Count > 1;
         BuildTabs(showTabs ? tabs : []);
 
-        FrameworkElement el = _open ? BuildOpen() : idle ? new Border { Width = IdleW, Height = IdleH } : BuildCollapsed();
+        bool peek = _peeking && !_open && _notices.Count > 0;
+        FrameworkElement el = _open ? BuildOpen() : idle ? new Border { Width = IdleW, Height = IdleH } : peek ? BuildPeek(_notices[0]) : BuildCollapsed();
         RunTickers(); // clocks get their text before measuring, or the shape is sized without them
         el.Measure(new Size(AreaW - 2 * Ear, double.PositiveInfinity));
         var size = new Size(Math.Ceiling(el.DesiredSize.Width), Math.Max(_open ? 60 : idle ? IdleH : CollapsedH, Math.Ceiling(el.DesiredSize.Height)));
         size.Height = Math.Min(size.Height, AreaH - 12 - (showTabs ? TabsH : 0));
 
-        bool stateChanged = _open != _wasOpen || !_shown || _tabChanged;
-        _tabChanged = false;
+        bool stateChanged = _open != _wasOpen || !_shown || _tabChanged || _peekChanged;
+        _tabChanged = _peekChanged = false;
         _content.Content = el;
-        double r = _open ? 30 : _notch ? 14 : size.Height / 2;
+        double r = _open ? 30 : peek ? 22 : _notch ? 14 : size.Height / 2;
         _body.CornerRadius = _notch ? new CornerRadius(0, 0, r, r) : new CornerRadius(r);
         if (stateChanged)
         {
@@ -222,7 +263,7 @@ internal sealed class IslandWindow : Window
             el.Opacity = 0;
             el.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds((_open ? 200 : 140) * _speed)) { BeginTime = TimeSpan.FromMilliseconds((_open ? 110 : 60) * _speed) });
         }
-        if (size != _target) AnimateTo(size, opening: (_open && stateChanged) || !_shown);
+        if (size != _target) AnimateTo(size, opening: ((_open || peek) && stateChanged) || !_shown);
         _wasOpen = _open;
         _shown = true;
 
@@ -308,6 +349,33 @@ internal sealed class IslandWindow : Window
             if (!first) row.Children.Add(Spacer());
             row.Children.Add(Equalizer(m.Playing));
             row.Children.Add(Label(m.Title, 12.5, Text, maxWidth: both ? 140 : 240, margin: new Thickness(9, 0, 0, 0)));
+        }
+        return row;
+    }
+
+    /// <summary>The grown island for a notification that just arrived: app, title and up to two lines of text.</summary>
+    private FrameworkElement BuildPeek(IslandNotice n)
+    {
+        var icon = new Border
+        {
+            Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Blue, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 2, 12, 0),
+            Child = new TextBlock { Text = "", FontFamily = Icons, FontSize = 15, Foreground = Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        double textW = PeekW - 2 * 18 - 46;
+        var text = new StackPanel { Width = textW };
+        if (n.App.Length > 0) text.Children.Add(Label(n.App, 11, Muted, maxWidth: textW));
+        text.Children.Add(Label(n.Title, 13.5, Text, bold: true, maxWidth: textW, margin: new Thickness(0, 1, 0, 0)));
+        if (n.Body.Length > 0)
+            text.Children.Add(new TextBlock { Text = n.Body, FontSize = 12, Foreground = Text, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 34, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, _notch ? 10 : 12, 18, 12), Children = { icon, text } };
+        if (n.OnClick is { } click)
+        {
+            // Clicking the grown island does what clicking the notice in the list does.
+            row.Background = Brushes.Transparent;
+            row.Cursor = Cursors.Hand;
+            row.MouseLeftButtonUp += (_, _) => { _owner.RemoveNotice(n); click(); };
         }
         return row;
     }

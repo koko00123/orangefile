@@ -57,8 +57,11 @@ public static class JobRunner
         App.Instance.Dispatcher.BeginInvoke(() =>
         {
             var title = Loc.T(verb);
+            // The click opens this job's output, also from the island (the balloon used to do it by default).
+            var output = LastOutput;
             if (errors.Count == 0)
-                App.Instance.Notify($"{title} ✓", ok == 1 ? Path.GetFileName(LastOutput) ?? Loc.T("Done") : Loc.F("{0} files done", ok));
+                App.Instance.Notify($"{title} ✓", ok == 1 ? Path.GetFileName(output) ?? Loc.T("Done") : Loc.F("{0} files done", ok),
+                    onClick: () => Reveal(output));
             else
                 App.Instance.Notify(Loc.F("{0}: {1} failed", title, errors.Count), string.Join("\n", errors.Take(3)), error: true);
         });
@@ -76,10 +79,13 @@ public static class JobRunner
         Process.Start(new ProcessStartInfo(LogPath) { UseShellExecute = true });
     }
 
-    public static void RevealLastOutput()
+    public static void RevealLastOutput() => Reveal(LastOutput);
+
+    /// <summary>Opens the file's folder in Explorer with the file selected. Nothing if it is gone.</summary>
+    public static void Reveal(string? path)
     {
-        if (LastOutput != null && File.Exists(LastOutput))
-            Process.Start("explorer.exe", $"/select,\"{LastOutput}\"");
+        if (path != null && (File.Exists(path) || Directory.Exists(path)))
+            Process.Start("explorer.exe", $"/select,\"{path}\"");
     }
 
     private static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
