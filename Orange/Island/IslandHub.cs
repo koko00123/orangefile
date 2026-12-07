@@ -90,13 +90,13 @@ public sealed class IslandHub : IDisposable
     /// <summary>A click in the island: queued for the app and wakes up its long-poll.</summary>
     public void Send(IslandActivity a, string? action, string? item = null, bool? done = null) => Send(a.App, a.Id, action, item, done);
 
-    public void Send(string app, string id, string? action, string? item = null, bool? done = null)
+    public void Send(string app, string id, string? action, string? item = null, bool? done = null, string? text = null)
     {
         IslandEvent ev;
         lock (_lock)
         {
             if (!_events.TryGetValue(app, out var list)) _events[app] = list = [];
-            list.Add(ev = new IslandEvent(++_seq, id, action, item, done));
+            list.Add(ev = new IslandEvent(++_seq, id, action, item, done, text));
             if (list.Count > 50) list.RemoveRange(0, list.Count - 50);
             if (_waiters.Remove(app, out var w)) w.TrySetResult();
         }

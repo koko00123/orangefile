@@ -117,6 +117,8 @@ public sealed class IslandPanel
     public List<IslandAction>? Actions { get; set; }
     /// <summary>A small month view beside the rows; clicking a day sends action "day" with item "yyyy-MM-dd".</summary>
     public IslandCalendar? Calendar { get; set; }
+    /// <summary>A text box under the rows; Enter sends action "input" with what was typed in <see cref="IslandEvent.Text"/>.</summary>
+    public IslandInput? Input { get; set; }
     public int Ttl { get; set; } = 600;
 
     /// <summary>Orange's own Claude Code panel only: the mascot's state ("working", "waiting", "done", "idle"),
@@ -127,6 +129,12 @@ public sealed class IslandPanel
 
     [JsonIgnore] public DateTime ExpiresUtc { get; set; }
     [JsonIgnore] public string Key => (App + "/" + Id).ToLowerInvariant();
+}
+
+public sealed class IslandInput
+{
+    /// <summary>Grey hint shown while the box is empty.</summary>
+    public string? Placeholder { get; set; }
 }
 
 public sealed class IslandLive
@@ -186,7 +194,7 @@ public static class IslandIcons
 
 /// <summary>A click in the island, delivered to the owning app. <see cref="Activity"/> is the activity's or
 /// the panel's id; for a panel row, <see cref="Item"/> is the row's id.</summary>
-public sealed record IslandEvent(long Seq, string Activity, string? Action, string? Item, bool? Done);
+public sealed record IslandEvent(long Seq, string Activity, string? Action, string? Item, bool? Done, string? Text = null);
 
 public static class IslandTime
 {

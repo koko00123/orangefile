@@ -79,6 +79,15 @@ public class IslandTests
         Assert.Equal(3, hub.Snapshot().Count);
     }
 
+    [Fact]
+    public async Task InputEventsCarryTheirText()
+    {
+        using var hub = new IslandHub();
+        hub.Send("nancy", "finanzas", "input", null, null, "hola");
+        var (_, events) = await hub.WaitEventsAsync("nancy", 0, TimeSpan.FromMilliseconds(50), CancellationToken.None);
+        Assert.Equal("hola", Assert.Single(events).Text);
+    }
+
     [Theory]
     [InlineData("open", @"C:\Users\me\Downloads\a.zip", true)]
     [InlineData("reveal", @"D:\x.txt", true)]

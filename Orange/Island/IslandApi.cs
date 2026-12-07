@@ -150,6 +150,7 @@ public sealed partial class IslandApi
         p.Title = Cut(p.Title, 40);
         p.Image = IslandImage.Clean(p.Image);
         p.Empty = p.Empty is null ? null : Cut(p.Empty, 200);
+        if (p.Input is { } inp) inp.Placeholder = inp.Placeholder is null ? null : Cut(inp.Placeholder, 80);
         p.Badge = p.Badge is { } b ? Math.Clamp(b, 0, 999) : null;
         if (p.Live is { } l) { l.Text = Cut(l.Text, 80); l.Progress = l.Progress is { } x ? Math.Clamp(x, 0, 1) : null; }
         p.Actions = p.Actions?.Take(4).Select(x => { x.Label = Cut(x.Label, 30); return x; }).ToList();

@@ -66,6 +66,11 @@ internal sealed class IslandWindow : Window
     private readonly DispatcherTimer _peekEnd;
     private uint _peekId;
     private bool _peeking, _peekChanged;
+    // A panel's text box: kept across rebuilds (the app re-sends its panel while you type) so text and focus survive.
+    private TextBox? _inputBox;
+    private string? _inputKey;
+    private IslandPanel? _inputPanel;
+    private bool _typing; // the window took keyboard focus for the text box
 
     public PixelRect Monitor => _monitor;
     public bool IsOpen => _open;
@@ -116,7 +121,9 @@ internal sealed class IslandWindow : Window
         _tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _tick.Tick += (_, _) => RunTickers();
         _closeDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        _closeDelay.Tick += (_, _) => { _closeDelay.Stop(); _open = false; _armed = null; Rebuild(); };
+        _closeDelay.Tick += (_, _) => { _closeDelay.Stop(); if (_typing) return; _open = false; _armed = null; Rebuild(); };
+        // Clicking anywhere else ends typing: the island goes back to never taking focus, and closes if left.
+        Deactivated += (_, _) => { if (_typing) { EndTyping(); if (!_shape.IsMouseOver && !_tabsBar.IsMouseOver) _closeDelay.Start(); } };
         _peekEnd = new DispatcherTimer { Interval = PeekLasts };
         _peekEnd.Tick += (_, _) => EndPeek();
         _shape.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) { _open = true; _peeking = false; _peekEnd.Stop(); Rebuild(); } };
@@ -255,6 +262,8 @@ internal sealed class IslandWindow : Window
         bool stateChanged = _open != _wasOpen || !_shown || _tabChanged || _peekChanged;
         _tabChanged = _peekChanged = false;
         _content.Content = el;
+        // Typing ends when its box is no longer shown (another tab, the app removed the box).
+        if (_typing && (_inputBox is null || !_inputBox.IsDescendantOf(el))) EndTyping();
         double r = _open ? 30 : peek ? 22 : _notch ? 14 : size.Height / 2;
         _body.CornerRadius = _notch ? new CornerRadius(0, 0, r, r) : new CornerRadius(r);
         if (stateChanged)
@@ -782,6 +791,7 @@ internal sealed class IslandWindow : Window
             usage.Margin = new Thickness(0, 0, 0, Gap);
             wrap.Children.Add(usage);
         }
+        if (panel.Input is { } input) wrap.Children.Add(InputRow(panel, input, accent));
         if (panel.Actions is { Count: > 0 })
         {
             var bar = new WrapPanel { Margin = new Thickness(-3, -4, -3, 0) };
@@ -919,6 +929,82 @@ internal sealed class IslandWindow : Window
             ((TextBlock)pill.Child).FontSize = 11.5;
         }
         return pill;
+    }
+
+    /// <summary>
+    /// The panel's text box and a send button. The island never takes focus, so a click on the box lets this window
+    /// be activated until Enter, Esc or a click elsewhere; Enter sends action "input" with the text.
+    /// </summary>
+    private UIElement InputRow(IslandPanel panel, IslandInput input, Brush accent)
+    {
+        if (_inputBox is null || _inputKey != panel.Key)
+        {
+            _inputKey = panel.Key;
+            var box = _inputBox = new TextBox
+            {
+                Background = BtnBg, Foreground = Text, CaretBrush = Text, BorderThickness = new Thickness(0),
+                FontSize = 13, Padding = new Thickness(10, 7, 10, 7), MaxLength = 2000, TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = false, MaxHeight = 90, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            };
+            var hint = new TextBlock { Foreground = Muted, FontSize = 13, Margin = new Thickness(12, 7, 0, 0), IsHitTestVisible = false };
+            box.Tag = hint;
+            box.TextChanged += (_, _) => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            box.PreviewMouseLeftButtonDown += (_, _) => StartTyping();
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; SubmitInput(); }
+                else if (e.Key == Key.Escape) { e.Handled = true; EndTyping(); _closeDelay.Start(); }
+            };
+        }
+        var tb = _inputBox;
+        _inputPanel = panel;
+        ((TextBlock)tb.Tag).Text = input.Placeholder ?? Loc.T("Type a message…");
+        // Reused: take it out of the previous build's tree first.
+        if (tb.Parent is Panel old) old.Children.Remove(tb);
+        if (((TextBlock)tb.Tag).Parent is Panel oldHint) oldHint.Children.Remove((TextBlock)tb.Tag);
+        var field = new Grid();
+        field.Children.Add(tb);
+        field.Children.Add((TextBlock)tb.Tag);
+        var frame = new Border { CornerRadius = new CornerRadius(12), Background = BtnBg, Child = field, ClipToBounds = true };
+        var send = Pill("➤", accent, Brushes.White, SubmitInput);
+        send.Margin = new Thickness(6, 0, 0, 0);
+        send.VerticalAlignment = VerticalAlignment.Bottom;
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, Gap), Width = 2 * CardW + Gap, HorizontalAlignment = HorizontalAlignment.Left };
+        DockPanel.SetDock(send, Dock.Right);
+        row.Children.Add(send);
+        row.Children.Add(frame);
+        if (_typing) Dispatcher.BeginInvoke(() => tb.Focus(), DispatcherPriority.Input);
+        return row;
+    }
+
+    private void SubmitInput()
+    {
+        if (_inputBox is not { } tb || _inputPanel is not { } panel) return;
+        var text = tb.Text.Trim();
+        if (text.Length == 0) return;
+        tb.Clear();
+        _owner.Hub.Send(panel.App, panel.Id, "input", null, null, text);
+    }
+
+    private void StartTyping()
+    {
+        if (_typing) return;
+        _typing = true;
+        _closeDelay.Stop();
+        var h = new WindowInteropHelper(this).Handle;
+        SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
+        // The click on the box is the user's last input, so Windows lets this window come to the front.
+        Activate();
+        Dispatcher.BeginInvoke(() => _inputBox?.Focus(), DispatcherPriority.Input);
+    }
+
+    private void EndTyping()
+    {
+        if (!_typing) return;
+        _typing = false;
+        var h = new WindowInteropHelper(this).Handle;
+        SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
+        Keyboard.ClearFocus();
     }
 
     /// <summary>An action's "open" / "reveal" runs here, since the app that sent it may not be able to.</summary>

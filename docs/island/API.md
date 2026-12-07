@@ -94,6 +94,9 @@ Apps can add a tab to the bar under the open island (downloads, tasks, calendar�
   rows (all sections then go in one list): today filled, `selected` outlined, a dot on each day in `marks`. ‹ › change
   the month inside the island; clicking a day sends `action: "day"` with `item: "yyyy-MM-dd"`, so the app can send
   that day's rows and `selected`.
+- `input` (optional): `{ "placeholder": "Write to…" }` adds a text box under the rows. Clicking it gives it the keyboard
+  until Enter, Esc or a click elsewhere; Enter (or ➤) sends `action: "input"` with the typed words in `text`
+  (up to 2000 characters). The box keeps its text while the panel is re-sent.
 - `ttl` (seconds, 5–86400, default 600): like activities, re-send before it runs out.
 - Clicks arrive through the same events long-poll, with `activity` = the panel id: a row button gives
   `action` + `item` (the row id), a checkbox gives `item` + `done`, a button under the rows gives `action` only.
