@@ -312,7 +312,9 @@ internal sealed class IslandWindow : Window
             if (!first) row.Children.Add(Spacer());
             first = false;
             var dot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(dot);
+            // The app's own picture takes the dot's place, unless a timer ring does (below).
+            var pic = a.Timer is { Total: > 0 } ? null : AppPicture(a.Image, 20, new Thickness(-3, 0, 8, 0));
+            row.Children.Add(pic is null ? dot : pic);
             if (a.Title.Length > 0) row.Children.Add(Label(a.Title, 12.5, Text, maxWidth: both ? 150 : 220, margin: new Thickness(0, 0, 10, 0)));
             if (a.Timer is { Total: > 0 } rt)
             {
@@ -340,6 +342,7 @@ internal sealed class IslandWindow : Window
             if (p.Mascot is { } mood) row.Children.Add(Spaced(Mascot.Create(mood, 28), new Thickness(-4, 0, 6, 0)));
             else if (p.Icon == "claude") row.Children.Add(Spaced(Mascot.ClaudeMark(14, Text), new Thickness(0, 0, 8, 0)));
             else if (live.Progress is { } f) row.Children.Add(Ring(f, accent, 16, 2.5, null, Margin: new Thickness(0, 0, 8, 0)));
+            else if (AppPicture(p.Image, 20, new Thickness(-3, 0, 8, 0)) is { } pic) row.Children.Add(pic);
             else row.Children.Add(new TextBlock { Text = IslandIcons.Glyph(p.Icon), FontFamily = Icons, FontSize = 13, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
             row.Children.Add(Label(live.Text, 12.5, Text, maxWidth: 200));
             if (live.Progress is { } pf) row.Children.Add(Label($"{pf * 100:0} %", 12.5, Muted, margin: new Thickness(8, 0, 0, 0)));
@@ -462,6 +465,39 @@ internal sealed class IslandWindow : Window
         return dock;
     }
 
+    // Decoded app pictures, by their data: URL: the island redraws often and apps resend the same picture.
+    private static readonly Dictionary<string, ImageSource> Pictures = [];
+
+    /// <summary>An app's own picture (see <see cref="IslandImage"/>) at the given size, or null to fall back.</summary>
+    private static Image? AppPicture(string? data, double size, Thickness margin)
+    {
+        if (data is null) return null;
+        if (!Pictures.TryGetValue(data, out var src))
+        {
+            if (IslandImage.Decode(data) is not { } bytes) return null;
+            try
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.StreamSource = new System.IO.MemoryStream(bytes);
+                bmp.EndInit();
+                bmp.Freeze();
+                src = bmp;
+            }
+            catch (Exception ex)
+            {
+                JobRunner.Log($"Island: could not read an app picture: {ex.Message}");
+                return null;
+            }
+            if (Pictures.Count >= 32) Pictures.Clear();
+            Pictures[data] = src;
+        }
+        var img = new Image { Source = src, Width = size, Height = size, Margin = margin, VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        return img;
+    }
+
     private static T Spaced<T>(T e, Thickness margin) where T : FrameworkElement
     {
         e.Margin = margin;
@@ -479,6 +515,7 @@ internal sealed class IslandWindow : Window
             bool active = t.Key == _tab;
             var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             inner.Children.Add(t.Icon == "claude" ? Mascot.ClaudeMark(15, active ? Text : Muted)
+                : AppPicture(t.Image, 18, new Thickness(0)) is { } pic ? pic
                 : new TextBlock { Text = t.Glyph, FontFamily = Icons, FontSize = 14, Foreground = active ? Text : Muted, VerticalAlignment = VerticalAlignment.Center });
             if (active) inner.Children.Add(Label(t.Label, 12.5, Text, bold: true, maxWidth: 120, margin: new Thickness(7, 0, 0, 0)));
             var grid = new Grid { Children = { inner } };
@@ -697,6 +734,14 @@ internal sealed class IslandWindow : Window
             head.Children.Add(Label(panel.Live?.Text ?? (any ? Loc.T("Waiting for your next message") : "Claude Code"), 13, Text, bold: true));
             wrap.Children.Add(head);
         }
+        else if (AppPicture(panel.Image, 36, new Thickness(-2, 0, 8, 0)) is { } pic)
+        {
+            // An app with its own picture gets a header like the Claude Code tab's: picture, then its live line or title.
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            head.Children.Add(pic);
+            head.Children.Add(Label(panel.Live?.Text ?? (panel.Title.Length > 0 ? panel.Title : panel.App), 13, Text, bold: true, maxWidth: Inner - 50));
+            wrap.Children.Add(head);
+        }
         var sections = (panel.Sections ?? []).Where(s => s.Rows is { Count: > 0 }).ToList();
         var cards = new WrapPanel { MaxWidth = 2 * CardW + Gap };
         if (panel.Calendar is { } cal)
@@ -864,6 +909,7 @@ internal sealed class IslandWindow : Window
         {
             if (act.Confirm && _armed != key) { Arm(key); return; }
             _armed = null;
+            RunLocal(act);
             _owner.Hub.Send(panel.App, panel.Id, act.Id, rowId);
         });
         if (small)
@@ -873,6 +919,20 @@ internal sealed class IslandWindow : Window
             ((TextBlock)pill.Child).FontSize = 11.5;
         }
         return pill;
+    }
+
+    /// <summary>An action's "open" / "reveal" runs here, since the app that sent it may not be able to.</summary>
+    private static void RunLocal(IslandAction act)
+    {
+        if (act.Run is null || act.Path is not { } path) return;
+        try
+        {
+            if (!System.IO.File.Exists(path) && !System.IO.Directory.Exists(path)) return;
+            if (act.Run == "reveal") JobRunner.Reveal(path);
+            // Shell open, like a double-click in Explorer (downloaded files still get Windows' warning).
+            else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) { JobRunner.Log("Island: could not open " + System.IO.Path.GetFileName(path) + ": " + ex.Message); }
     }
 
     private static int CardCount(Panel cards) => cards.Children.OfType<Border>().Count(b => b.Child is not null);
@@ -921,7 +981,8 @@ internal sealed class IslandWindow : Window
         var p = new StackPanel();
         var head = new DockPanel();
         var dot = new Ellipse { Width = 7, Height = 7, Fill = Accent(a.Accent, Blue), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-        head.Children.Add(dot);
+        var pic = AppPicture(a.Image, 24, new Thickness(-2, -2, 7, -2));
+        head.Children.Add(pic is null ? dot : pic);
         head.Children.Add(Label(string.IsNullOrEmpty(a.Subtitle) ? a.App : a.App + " · " + a.Subtitle, 11.5, Muted));
         p.Children.Add(head);
         if (a.Title.Length > 0)

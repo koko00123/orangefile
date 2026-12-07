@@ -13,7 +13,8 @@ const t = (key, sub) => chrome.i18n.getMessage(key, sub) || key;
 let lastSent = '';
 let ticking = null;
 const samples = new Map(); // id -> { bytes, at } for the speed
-let clearedAt = 0; // "Clear list": finished downloads before this are left out
+let clearedAt = 0; // "Clear list": finished downloads before this are left out (kept in storage.session)
+const loaded = chrome.storage.session.get('clearedAt').then((v) => (clearedAt = v.clearedAt || 0)).catch(() => {});
 
 const name = (d) => (d.filename || d.finalUrl || d.url || '').split(/[\\/]/).pop() || '…';
 const mb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB');
@@ -49,7 +50,11 @@ function row(d) {
   } else if (d.state === 'complete') {
     r.subtitle = `${t('done')} · ${mb(total || d.bytesReceived)}`;
     r.accent = '#6FCF8F';
-    r.actions = d.exists === false ? [] : [{ id: 'open', label: t('open'), style: 'primary' }, { id: 'show', label: t('folder') }];
+    // Orange opens the file itself ("run"): the browser only opens downloads after a click inside it.
+    r.actions = d.exists === false ? [] : [
+      { id: 'open', label: t('open'), style: 'primary', run: 'open', path: d.filename },
+      { id: 'show', label: t('folder'), run: 'reveal', path: d.filename },
+    ];
   } else {
     r.subtitle = d.error === 'USER_CANCELED' ? t('canceled') : t('failed');
     r.accent = '#FF6B6B';
@@ -60,6 +65,7 @@ function row(d) {
 async function update() {
   clearTimeout(ticking);
   ticking = null;
+  await loaded;
   let items = [];
   try {
     items = await chrome.downloads.search({ orderBy: ['-startTime'], limit: 30 });
@@ -135,6 +141,9 @@ async function ensureEvents() {
         continue;
       }
       seq = typeof r.seq === 'number' ? r.seq : seq; // after an Orange restart its counter starts over
+      // A pending fetch doesn't keep an MV3 worker alive, an extension API call does: without this it is
+      // stopped ~30 s after the last download event and the island's buttons reach no one.
+      chrome.runtime.getPlatformInfo().catch(() => {});
       for (const e of r.events || []) if (e.activity === PANEL) await run(e);
     }
   } finally {
@@ -145,19 +154,14 @@ async function ensureEvents() {
 async function run(e) {
   const id = Number(e.item);
   try {
-    if (e.action === 'clear') clearedAt = Date.now();
+    if (e.action === 'clear') {
+      clearedAt = Date.now();
+      chrome.storage.session.set({ clearedAt }).catch(() => {});
+    }
     else if (e.action === 'pause') await chrome.downloads.pause(id);
     else if (e.action === 'resume') await chrome.downloads.resume(id);
     else if (e.action === 'cancel') await chrome.downloads.cancel(id);
-    else if (e.action === 'show') chrome.downloads.show(id);
-    else if (e.action === 'open') {
-      // TODO(verify): some browsers only open files after a click inside the browser; then show the folder.
-      try {
-        await chrome.downloads.open(id);
-      } catch {
-        chrome.downloads.show(id);
-      }
-    }
+    // 'open' and 'show' are done by Orange itself (the button's "run"), so nothing opens twice.
   } catch {}
   update();
 }

@@ -16,6 +16,8 @@ public sealed class IslandActivity
     public string? Subtitle { get; set; }
     /// <summary>#RRGGBB used for the status dot and the progress bar.</summary>
     public string? Accent { get; set; }
+    /// <summary>The app's own picture (a PNG data: URL, see <see cref="IslandImage"/>), drawn in place of the dot.</summary>
+    public string? Image { get; set; }
     public IslandTimer? Timer { get; set; }
     public List<IslandDetail>? Details { get; set; }
     public string? Notes { get; set; }
@@ -80,6 +82,13 @@ public sealed class IslandAction
     public string? Style { get; set; }
     /// <summary>Needs a second click (stop, finish…).</summary>
     public bool Confirm { get; set; }
+    /// <summary>
+    /// "open" or "reveal": Orange itself opens <see cref="Path"/> or shows it selected in its folder on click,
+    /// because browser extensions can't (opening needs a click inside the browser; their worker may be asleep).
+    /// </summary>
+    public string? Run { get; set; }
+    /// <summary>Local file for <see cref="Run"/>: a full path on a local drive.</summary>
+    public string? Path { get; set; }
 }
 
 /// <summary>
@@ -94,6 +103,8 @@ public sealed class IslandPanel
     public string Title { get; set; } = "";
     /// <summary>A name from <see cref="IslandIcons"/> (download, tasks, calendar…).</summary>
     public string? Icon { get; set; }
+    /// <summary>The app's own picture (a PNG data: URL, see <see cref="IslandImage"/>), drawn in place of the icon.</summary>
+    public string? Image { get; set; }
     public string? Accent { get; set; }
     /// <summary>Small number on the tab (new items).</summary>
     public int? Badge { get; set; }

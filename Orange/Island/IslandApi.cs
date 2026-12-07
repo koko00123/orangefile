@@ -148,6 +148,7 @@ public sealed partial class IslandApi
     private static void Trim(IslandPanel p)
     {
         p.Title = Cut(p.Title, 40);
+        p.Image = IslandImage.Clean(p.Image);
         p.Empty = p.Empty is null ? null : Cut(p.Empty, 200);
         p.Badge = p.Badge is { } b ? Math.Clamp(b, 0, 999) : null;
         if (p.Live is { } l) { l.Text = Cut(l.Text, 80); l.Progress = l.Progress is { } x ? Math.Clamp(x, 0, 1) : null; }
@@ -166,17 +167,27 @@ public sealed partial class IslandApi
                 r.Title = Cut(r.Title, 200);
                 r.Subtitle = r.Subtitle is null ? null : Cut(r.Subtitle, 120);
                 r.Progress = r.Progress is { } x ? Math.Clamp(x, 0, 1) : null;
-                r.Actions = r.Actions?.Take(3).Select(x => { x.Label = Cut(x.Label, 20); return x; }).ToList();
+                r.Actions = r.Actions?.Take(3).Select(x => { x.Label = Cut(x.Label, 20); CleanRun(x); return x; }).ToList();
                 return r;
             }).ToList();
             return s;
         }).ToList();
     }
 
+    /// <summary>Keeps <see cref="IslandAction.Run"/> only for a full path on a local drive (no shares, no URLs).</summary>
+    internal static void CleanRun(IslandAction x)
+    {
+        bool ok = x.Run is "open" or "reveal" && x.Path is { Length: > 3 and < 1024 } p
+                  && p.IndexOfAny(Path.GetInvalidPathChars()) < 0
+                  && p.Length > 2 && char.IsAsciiLetter(p[0]) && p[1] == ':' && p[2] == '\\';
+        if (!ok) { x.Run = null; x.Path = null; }
+    }
+
     // Keeps a misbehaving app from filling the screen.
     private static void Trim(IslandActivity a)
     {
         a.Title = Cut(a.Title, 200);
+        a.Image = IslandImage.Clean(a.Image);
         a.Subtitle = a.Subtitle is null ? null : Cut(a.Subtitle, 80);
         a.Notes = a.Notes is null ? null : Cut(a.Notes, 2000);
         a.Details = a.Details?.Take(30).Select(d => { d.Text = Cut(d.Text, 200); return d; }).ToList();

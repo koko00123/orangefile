@@ -36,6 +36,9 @@ It also shows the song playing in Windows' media controls; that part needs no AP
   app doesn't leave it behind. Long-running activities should be re-sent before it runs out.
 - `style`: `primary`, `ok` or `danger`. `confirm: true` asks for a second click.
 - A `details` item with `done` is a checklist line the user can tick; without `done` it is plain text.
+- `image` (optional): the app's own picture, a mascot or logo, as `"data:image/png;base64,…"` (PNG only, up to
+  48 KB). It replaces the dot in the collapsed island and on the card; draw it square, about 64–96 px. Panels take
+  it too (on their tab and as a header). A missing or invalid picture falls back to the dot or the icon.
 
 ## Remove it
 
@@ -81,6 +84,9 @@ Apps can add a tab to the bar under the open island (downloads, tasks, calendar�
 }
 ```
 
+- A row button may carry `"run": "open"` or `"run": "reveal"` with `"path"` (a full path on a local drive, like
+  `C:\Users\…\file.zip`): on click Orange itself opens that file, or shows it selected in its folder, and still sends
+  the event. Browser extensions need it: they can't open a download without a click inside the browser.
 - `icon`: `download`, `tasks`, `calendar`, `note`, `timer`, `star`, `bell`, `music` (anything else: a generic icon).
 - `badge`: a small number on the tab. `live`: shown in the collapsed island while set (`progress` 0–1 draws a ring).
 - A row with `done` has a checkbox; `progress` (0–1) draws a bar under it. Up to 4 sections, 40 rows each, 3 buttons per row.

@@ -14,6 +14,21 @@ public class IslandTests
     public void FormatsClock(double seconds, string expected) => Assert.Equal(expected, IslandTime.Format(seconds));
 
     [Fact]
+    public void AppPicturesMustBeSmallPngDataUrls()
+    {
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+        var ok = IslandImage.Prefix + Convert.ToBase64String(png);
+        Assert.Equal(ok, IslandImage.Clean(ok));
+        Assert.Null(IslandImage.Clean(null));
+        Assert.Null(IslandImage.Clean("data:image/jpeg;base64," + Convert.ToBase64String(png)));
+        Assert.Null(IslandImage.Clean(IslandImage.Prefix + "not base64!"));
+        Assert.Null(IslandImage.Clean(IslandImage.Prefix + Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 })));
+        var big = new byte[IslandImage.MaxBytes + 1];
+        png.CopyTo(big, 0);
+        Assert.Null(IslandImage.Clean(IslandImage.Prefix + Convert.ToBase64String(big)));
+    }
+
+    [Fact]
     public void CountdownCountsDownAndStopsAtZeroUnlessOvertime()
     {
         var t = new IslandTimer { Mode = "countdown", Running = true, EndsAt = 10_000, Total = 20 };
@@ -62,5 +77,19 @@ public class IslandTests
         Assert.True(hub.Set("app", new IslandActivity { Id = "a0", Title = "updated" })); // replacing is fine
         hub.Remove("app", "a1");
         Assert.Equal(3, hub.Snapshot().Count);
+    }
+
+    [Theory]
+    [InlineData("open", @"C:\Users\me\Downloads\a.zip", true)]
+    [InlineData("reveal", @"D:\x.txt", true)]
+    [InlineData("open", @"\\server\share\a.exe", false)]
+    [InlineData("open", "https://example.com/a.exe", false)]
+    [InlineData("open", "a.exe", false)]
+    [InlineData("delete", @"C:\a.txt", false)]
+    public void RunNeedsALocalFullPath(string run, string path, bool kept)
+    {
+        var a = new IslandAction { Id = "open", Run = run, Path = path };
+        IslandApi.CleanRun(a);
+        Assert.Equal(kept, a.Run is not null && a.Path == path);
     }
 }
