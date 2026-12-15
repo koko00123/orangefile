@@ -27,6 +27,19 @@ public static class Loc
     {
         ["es"] = new()
         {
+            // Clipboard history
+            ["Clipboard history"] = "Historial del portapapeles", ["Keep a history of what I copy"] = "Guardar un historial de lo que copio",
+            ["Text, images and files you copy are kept on this PC only. Open the list with the shortcut, search, and press Enter to paste."] = "El texto, las imágenes y los archivos que copias se guardan solo en este PC. Abre la lista con el atajo, busca y pulsa Enter para pegar.",
+            ["Shortcut to open it"] = "Atajo para abrirlo", ["Entries to keep (pinned ones stay)"] = "Elementos a guardar (los fijados se quedan)",
+            ["Leave out passwords (what password managers mark as private)"] = "Excluir contraseñas (lo que los gestores de contraseñas marcan como privado)",
+            ["Use a shortcut like Ctrl+Alt+V."] = "Usa un atajo como Ctrl+Alt+V.", ["Search the clipboard"] = "Buscar en el portapapeles",
+            ["Enter paste · Shift+Enter copy only · Ctrl+P pin · Shift+Del delete"] = "Enter pega · Shift+Enter solo copia · Ctrl+P fija · Shift+Supr borra",
+            ["Copy something and it will show up here."] = "Copia algo y aparecerá aquí.", ["Nothing matches."] = "No hay coincidencias.",
+            ["Paste"] = "Pegar", ["Copy only"] = "Solo copiar", ["Pin"] = "Fijar", ["Unpin"] = "Soltar", ["Delete"] = "Borrar",
+            ["Clear history (pinned stay)"] = "Vaciar historial (los fijados se quedan)", ["Image"] = "Imagen",
+            ["Could not put that on the clipboard."] = "No se pudo poner eso en el portapapeles.",
+            ["Turn on the clipboard history in Settings first."] = "Primero activa el historial del portapapeles en Configuración.",
+            ["The shortcut {0} is used by another app. Choose another one in Settings."] = "Otra app usa el atajo {0}. Elige otro en Configuración.",
             // Claude Code in the island
             ["Denied from Orange's island."] = "Denegado desde la isla de Orange.", ["Needs your permission"] = "Necesita tu permiso",
             ["Allow"] = "Permitir", ["Deny"] = "Denegar", ["Sessions"] = "Sesiones", ["Working…"] = "Trabajando…", ["Waiting for you"] = "Esperándote",
@@ -224,6 +237,19 @@ public static class Loc
 
         ["pt"] = new()
         {
+            // Clipboard history
+            ["Clipboard history"] = "Histórico da área de transferência", ["Keep a history of what I copy"] = "Guardar um histórico do que eu copio",
+            ["Text, images and files you copy are kept on this PC only. Open the list with the shortcut, search, and press Enter to paste."] = "Textos, imagens e arquivos que você copia ficam só neste PC. Abra a lista com o atalho, pesquise e pressione Enter para colar.",
+            ["Shortcut to open it"] = "Atalho para abrir", ["Entries to keep (pinned ones stay)"] = "Itens a guardar (os fixados ficam)",
+            ["Leave out passwords (what password managers mark as private)"] = "Deixar de fora senhas (o que os gerenciadores de senhas marcam como privado)",
+            ["Use a shortcut like Ctrl+Alt+V."] = "Use um atalho como Ctrl+Alt+V.", ["Search the clipboard"] = "Pesquisar na área de transferência",
+            ["Enter paste · Shift+Enter copy only · Ctrl+P pin · Shift+Del delete"] = "Enter cola · Shift+Enter só copia · Ctrl+P fixa · Shift+Del apaga",
+            ["Copy something and it will show up here."] = "Copie algo e aparecerá aqui.", ["Nothing matches."] = "Nada encontrado.",
+            ["Paste"] = "Colar", ["Copy only"] = "Só copiar", ["Pin"] = "Fixar", ["Unpin"] = "Desafixar", ["Delete"] = "Apagar",
+            ["Clear history (pinned stay)"] = "Limpar histórico (os fixados ficam)", ["Image"] = "Imagem",
+            ["Could not put that on the clipboard."] = "Não foi possível pôr isso na área de transferência.",
+            ["Turn on the clipboard history in Settings first."] = "Ative primeiro o histórico da área de transferência nas Configurações.",
+            ["The shortcut {0} is used by another app. Choose another one in Settings."] = "Outro app usa o atalho {0}. Escolha outro nas Configurações.",
             // Claude Code in the island
             ["Denied from Orange's island."] = "Negado pela ilha do Orange.", ["Needs your permission"] = "Precisa da sua permissão",
             ["Allow"] = "Permitir", ["Deny"] = "Negar", ["Sessions"] = "Sessões", ["Working…"] = "Trabalhando…", ["Waiting for you"] = "Esperando você",

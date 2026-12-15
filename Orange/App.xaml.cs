@@ -2,6 +2,7 @@ using System.Windows;
 using Orange.Core;
 using Orange.Core.Updates;
 using Orange.Input;
+using static Orange.Input.Native;
 using Orange.UI;
 using Forms = System.Windows.Forms;
 
@@ -18,6 +19,7 @@ public partial class App : Application
     private Orange.UI.Desktop.HotkeyWindow? _desktopHotkey;
     private Orange.UI.Desktop.DesktopEvents? _desktopEvents;
     private Orange.UI.Island.IslandModule? _island;
+    private Orange.UI.Clips.ClipboardModule? _clipboard;
 
     public static App Instance => (App)Current;
 
@@ -47,6 +49,17 @@ public partial class App : Application
             var mode = e.Args.SkipWhile(a => a != "--mode").Skip(1).FirstOrDefault();
             Orange.Desktop.Engine.DesktopDiagnostics.Preview(e.Args[1], seconds, e.Args[3], mode, Shutdown);
             return;   // keeps running until the preview timer calls Shutdown
+        }
+
+        // "Orange.exe --clipboard" (a shortcut): ask the running Orange to open the clipboard list, then leave.
+        bool openClipboard = e.Args.Contains("--clipboard");
+        if (openClipboard && EventWaitHandle.TryOpenExisting(OpenClipboardEvent, out var running))
+        {
+            AllowSetForegroundWindow(ASFW_ANY);   // we were just clicked, so we may hand the foreground over
+            running.Set();
+            running.Dispose();
+            Shutdown();
+            return;
         }
 
         // Windows blocks drag & drop from Explorer into elevated apps (UIPI),
@@ -92,6 +105,9 @@ public partial class App : Application
         CreateTray();
         StartDesktopModule();
         StartIslandModule();
+        StartClipboardModule();
+        ListenForClipboardShortcut();
+        if (openClipboard) Dispatcher.InvokeAsync(() => OpenClipboard(fromShortcut: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Settings.Changed += BuildTrayMenu; // new language → new menu texts
         _ = Orange.Core.Share.PhoneBridge.StartAsync();
         AppUpdater.AvailableChanged += () => Dispatcher.BeginInvoke(BuildTrayMenu);
@@ -154,6 +170,59 @@ public partial class App : Application
             _island?.Dispose();
             _island = null;
         }
+    }
+
+    /// <summary>Clipboard history (off by default). Failures are logged; the rest of Orange keeps working.</summary>
+    private void StartClipboardModule()
+    {
+        if (!Settings.Current.ClipboardEnabled) return;
+        try
+        {
+            _clipboard = new Orange.UI.Clips.ClipboardModule(Dispatcher);
+            if (!_clipboard.Start())
+                Notify("Orange", Loc.F("The shortcut {0} is used by another app. Choose another one in Settings.", Settings.Current.ClipboardHotkey), error: true);
+        }
+        catch (Exception ex)
+        {
+            JobRunner.Log($"Clipboard: could not start: {ex}");
+            _clipboard?.Dispose();
+            _clipboard = null;
+        }
+    }
+
+    private const string OpenClipboardEvent = "Orange.OpenClipboard";
+    private EventWaitHandle? _openClipboard;
+    private RegisteredWaitHandle? _openClipboardWait;
+
+    /// <summary>Waits (no polling: a thread-pool wait on a kernel event) for "Orange.exe --clipboard" from a shortcut.</summary>
+    private void ListenForClipboardShortcut()
+    {
+        try
+        {
+            _openClipboard = new EventWaitHandle(false, EventResetMode.AutoReset, OpenClipboardEvent);
+            _openClipboardWait = ThreadPool.RegisterWaitForSingleObject(_openClipboard,
+                (_, _) => Dispatcher.BeginInvoke(() => OpenClipboard(fromShortcut: true)), null, Timeout.Infinite, executeOnlyOnce: false);
+        }
+        catch (Exception ex) { JobRunner.Log($"Clipboard: shortcut listener failed: {ex.Message}"); }
+    }
+
+    private void OpenClipboard(bool fromShortcut)
+    {
+        if (_clipboard is null)
+        {
+            Notify("Orange", Loc.T("Turn on the clipboard history in Settings first."), error: true);
+            return;
+        }
+        _clipboard.Open(fromShortcut);
+    }
+
+    /// <summary>Applies the clipboard settings (Settings window).</summary>
+    public void RestartClipboardModule()
+    {
+        try { _clipboard?.Dispose(); } catch (Exception ex) { JobRunner.Log($"Clipboard: could not stop cleanly: {ex.Message}"); }
+        _clipboard = null;
+        StartClipboardModule();
+        BuildTrayMenu();
     }
 
     /// <summary>Panels apps have published in the island, for the Settings tab list: key and "App · Title".</summary>
@@ -373,6 +442,11 @@ public partial class App : Application
         }
         menu.Items.Add(Loc.T("Convert files…"), null, (_, _) => PickAndShowMenu());
         menu.Items.Add(Loc.T("Connect phone…"), null, (_, _) => PairWindow.ShowSingle());
+        if (_clipboard is not null)
+            menu.Items.Add(new Forms.ToolStripMenuItem(Loc.T("Clipboard history"), null, (_, _) => _clipboard?.Open(fromShortcut: true))
+            {
+                ShortcutKeyDisplayString = Settings.Current.ClipboardHotkey,
+            });
         if (_desktop is not null)
         {
             menu.Items.Add(new Forms.ToolStripSeparator());
@@ -435,6 +509,9 @@ public partial class App : Application
         _desktopEvents?.Dispose();
         _desktop?.Dispose();
         _island?.Dispose();
+        _clipboard?.Dispose();
+        _openClipboardWait?.Unregister(null);
+        _openClipboard?.Dispose();
         // Off the UI thread: waiting here for a task that needs the UI thread would deadlock.
         Task.Run(Orange.Core.Share.PhoneBridge.StopAsync).Wait(2000);
         if (_tray != null)

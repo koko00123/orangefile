@@ -58,6 +58,12 @@ Módulo opcional (apagado por defecto): agrupa los íconos del escritorio en caj
 
 Solo cambia la posición de los íconos: nunca mueve, renombra ni borra archivos.
 
+## 📋 Historial del portapapeles
+
+Módulo opcional (apagado por defecto): guarda el texto, las imágenes y los archivos que copias. Actívalo en **Ajustes → Historial del portapapeles** y ábrelo con **Ctrl+Alt+V**: escribe para buscar, **Enter** pega en la ventana donde estabas, **Shift+Enter** solo lo copia, **Ctrl+P** fija un elemento para que no se borre y **Shift+Supr** lo borra. Clic derecho para más opciones.
+
+Todo se queda en tu PC (`%LOCALAPPDATA%\Orange\clipboard`). Lo que los gestores de contraseñas marcan como privado no se guarda. No gasta CPU en reposo: solo despierta cuando copias algo.
+
 ## Formatos
 
 | | |

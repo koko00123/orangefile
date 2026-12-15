@@ -243,6 +243,35 @@
             </StackPanel>
         </Border>
 
+        <!-- Clipboard history -->
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock x:Name="ClipHeader" Style="{StaticResource Header}" Text="Clipboard history" />
+                <CheckBox x:Name="ClipBox" Content="Keep a history of what I copy" />
+                <TextBlock x:Name="ClipNote" Text="Text, images and files you copy are kept on this PC only. Open the list with the shortcut, search, and press Enter to paste."
+                           Foreground="#6B6B73" TextWrapping="Wrap" Margin="20,0,0,4" />
+                <StackPanel x:Name="ClipOptions" Margin="20,2,0,0">
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition /><ColumnDefinition Width="150" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ClipHotkeyLabel" Text="Shortcut to open it" VerticalAlignment="Center" />
+                        <TextBox x:Name="ClipHotkeyBox" Grid.Column="1" Padding="5,3" />
+                    </Grid>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ClipMaxLabel" Text="Entries to keep (pinned ones stay)" VerticalAlignment="Center" />
+                        <ComboBox x:Name="ClipMaxBox" Grid.Column="1" />
+                    </Grid>
+                    <CheckBox x:Name="ClipPrivateBox" Content="Leave out passwords (what password managers mark as private)" />
+                    <TextBlock x:Name="ClipHotkeyWarning" Text="Use a shortcut like Ctrl+Alt+V." Foreground="#C62828"
+                               Margin="0,4,0,0" Visibility="Collapsed" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Updates -->
         <Border Style="{StaticResource Card}">
             <StackPanel>

@@ -20,13 +20,13 @@ internal sealed class HotkeyWindow : Forms.NativeWindow, IDisposable
         if (string.IsNullOrWhiteSpace(text)) return true;   // "no shortcut" is fine
         if (!Hotkey.TryParse(text, out var mods, out var vk))
         {
-            JobRunner.Log($"Desktop: invalid hotkey '{text}'");
+            JobRunner.Log($"Hotkey: invalid shortcut '{text}'");
             return false;
         }
         if (Handle == IntPtr.Zero) CreateHandle(new Forms.CreateParams { Parent = HWND_MESSAGE });
         if (!RegisterHotKey(Handle, id, mods | MOD_NOREPEAT, vk))
         {
-            JobRunner.Log($"Desktop: hotkey '{text}' is taken by another program");
+            JobRunner.Log($"Hotkey: '{text}' is taken by another program");
             return false;
         }
         _ids.Add(id);

@@ -82,6 +82,15 @@ public sealed class Settings
     /// <summary>Tabs the user turned off: "music", "ai" or an app's panel ("app/panel").</summary>
     public List<string> IslandHiddenTabs { get; set; } = [];
 
+    // Clipboard history (off by default: it keeps what you copy on disk; entries live in clipboard\history.json)
+    public bool ClipboardEnabled { get; set; } = false;
+    /// <summary>Opens the list. Windows keeps Win+V for its own history.</summary>
+    public string ClipboardHotkey { get; set; } = "Ctrl+Alt+V";
+    /// <summary>Unpinned entries kept (pinned ones don't count).</summary>
+    public int ClipboardMaxItems { get; set; } = 200;
+    /// <summary>Leave out what password managers mark as private (the flags Windows' own history obeys).</summary>
+    public bool ClipboardSkipPrivate { get; set; } = true;
+
     // Phone sharing ("AirDrop" over Wi-Fi)
     public bool PhoneSharing { get; set; } = true;
     public int PhonePort { get; set; } = 8765;
@@ -169,6 +178,8 @@ public sealed class Settings
             if (!s.DragSourceApps.Contains(app, StringComparer.OrdinalIgnoreCase)) s.DragSourceApps.Add(app);
         if (string.IsNullOrWhiteSpace(s.DesktopEditHotkey)) s.DesktopEditHotkey = "Ctrl+Alt+D";
         s.DesktopHideHotkey ??= "";
+        if (string.IsNullOrWhiteSpace(s.ClipboardHotkey)) s.ClipboardHotkey = "Ctrl+Alt+V";
+        s.ClipboardMaxItems = Math.Clamp(s.ClipboardMaxItems, 10, 5000);
         // Every mode needs its own key; fall back to the defaults if two collide.
         if (s.ConvertKey == s.ToolsKey || s.ToolsKey == s.ActionsKey || s.ConvertKey == s.ActionsKey)
             (s.ConvertKey, s.ToolsKey, s.ActionsKey) = (ModKey.Shift, ModKey.Ctrl, ModKey.Alt);

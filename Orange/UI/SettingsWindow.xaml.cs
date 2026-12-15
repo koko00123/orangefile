@@ -11,6 +11,7 @@ public partial class SettingsWindow : Window
     private static SettingsWindow? _open;
 
     private static readonly ModKey[] Keys = [ModKey.Shift, ModKey.Ctrl, ModKey.Alt];
+    private static readonly int[] ClipSizes = [50, 100, 200, 500, 1000];
 
     /// <summary>Shows the window, or brings the already-open one to the front.</summary>
     public static void ShowSingle()
@@ -96,6 +97,16 @@ public partial class SettingsWindow : Window
         IslandBox.Checked += (_, _) => IslandOptions.IsEnabled = true;
         IslandBox.Unchecked += (_, _) => IslandOptions.IsEnabled = false;
 
+        ClipBox.IsChecked = s.ClipboardEnabled;
+        ClipOptions.IsEnabled = s.ClipboardEnabled;
+        ClipBox.Checked += (_, _) => ClipOptions.IsEnabled = true;
+        ClipBox.Unchecked += (_, _) => ClipOptions.IsEnabled = false;
+        ClipHotkeyBox.Text = s.ClipboardHotkey;
+        ClipHotkeyBox.TextChanged += (_, _) => CheckKeys();
+        ClipMaxBox.ItemsSource = ClipSizes;
+        ClipMaxBox.SelectedIndex = Array.FindIndex(ClipSizes, n => n >= s.ClipboardMaxItems) is var i and >= 0 ? i : ClipSizes.Length - 1;
+        ClipPrivateBox.IsChecked = s.ClipboardSkipPrivate;
+
         VersionText.Text = $"Orange {AppUpdater.Current}";
         AutoUpdateBox.IsChecked = s.AutoCheckUpdates;
         CheckNowButton.Click += CheckNowClick;
@@ -149,6 +160,13 @@ public partial class SettingsWindow : Window
         int orphan = OrphanBox.SelectedIndex >= 0 ? OrphanBox.SelectedIndex : (int)Settings.Current.DesktopOrphanBoxes;
         OrphanBox.ItemsSource = new[] { T("Hide them"), T("Show on the main monitor") };
         OrphanBox.SelectedIndex = orphan;
+        ClipHeader.Text = T("Clipboard history");
+        ClipBox.Content = T("Keep a history of what I copy");
+        ClipNote.Text = T("Text, images and files you copy are kept on this PC only. Open the list with the shortcut, search, and press Enter to paste.");
+        ClipHotkeyLabel.Text = T("Shortcut to open it");
+        ClipMaxLabel.Text = T("Entries to keep (pinned ones stay)");
+        ClipPrivateBox.Content = T("Leave out passwords (what password managers mark as private)");
+        ClipHotkeyWarning.Text = T("Use a shortcut like Ctrl+Alt+V.");
         IslandHeader.Text = T("Dynamic island");
         IslandBox.Content = T("Show the island at the top of every monitor");
         IslandNote.Text = T("Apps can show timers and buttons in it, and it shows what is playing.");
@@ -328,8 +346,11 @@ public partial class SettingsWindow : Window
             && (HideHotkeyBox.Text.Trim().Length == 0 || Orange.Desktop.Engine.Hotkey.TryParse(HideHotkeyBox.Text.Trim(), out _, out _));
         HotkeyWarning.Visibility = hotkeysOk ? Visibility.Collapsed : Visibility.Visible;
 
-        SaveButton.IsEnabled = ok && hotkeysOk;
-        return ok && hotkeysOk;
+        bool clipOk = Orange.Desktop.Engine.Hotkey.TryParse(ClipHotkeyBox.Text.Trim(), out _, out _);
+        ClipHotkeyWarning.Visibility = clipOk ? Visibility.Collapsed : Visibility.Visible;
+
+        SaveButton.IsEnabled = ok && hotkeysOk && clipOk;
+        return ok && hotkeysOk && clipOk;
     }
 
     private void Browse()
@@ -394,8 +415,15 @@ public partial class SettingsWindow : Window
             || s.IslandHideFullscreen != old.IslandHideFullscreen || s.IslandStyle != old.IslandStyle
             || s.IslandScale != old.IslandScale || s.IslandSpeed != old.IslandSpeed || s.IslandNotifications != old.IslandNotifications
             || s.IslandClaude != old.IslandClaude || s.IslandClaudeMascot != old.IslandClaudeMascot;
+        s.ClipboardEnabled = ClipBox.IsChecked == true;
+        s.ClipboardHotkey = ClipHotkeyBox.Text.Trim();
+        s.ClipboardMaxItems = ClipSizes[Math.Max(0, ClipMaxBox.SelectedIndex)];
+        s.ClipboardSkipPrivate = ClipPrivateBox.IsChecked == true;
+        bool clipChanged = s.ClipboardEnabled != old.ClipboardEnabled || s.ClipboardHotkey != old.ClipboardHotkey
+            || s.ClipboardMaxItems != old.ClipboardMaxItems;
         Settings.Save(s);
         SyncClaudeHooks(s);
+        if (clipChanged) App.Instance.RestartClipboardModule();
         if (islandChanged) App.Instance.RestartIslandModule();
         else if (tabsChanged) App.Instance.RefreshIsland(); // apps' panels stay; only the tab bar changes
         if (phoneChanged) _ = Orange.Core.Share.PhoneBridge.RestartAsync(); // starts or stops the server

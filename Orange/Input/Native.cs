@@ -518,9 +518,11 @@ internal static class Native
     public static bool IsDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     /// <summary>File name (e.g. "explorer.exe") of the process that owns the window under a screen point, or null.</summary>
-    public static string? ProcessNameAt(POINT p)
+    public static string? ProcessNameAt(POINT p) => ProcessNameOf(WindowFromPoint(p));
+
+    /// <summary>File name (e.g. "chrome.exe") of the process that owns a window, or null.</summary>
+    public static string? ProcessNameOf(IntPtr hwnd)
     {
-        var hwnd = WindowFromPoint(p);
         if (hwnd == IntPtr.Zero) return null;
         GetWindowThreadProcessId(hwnd, out uint pid);
         var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
@@ -533,4 +535,33 @@ internal static class Native
         }
         finally { CloseHandle(h); }
     }
+
+    // ── Clipboard history (Clips) ──
+
+    public const int WM_CLIPBOARDUPDATE = 0x031D;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+
+    /// <summary>Changes every time the clipboard does: tells our own writes apart from other apps'.</summary>
+    [DllImport("user32.dll")]
+    public static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetClipboardOwner();
+
+    /// <summary>Lets the running Orange bring its list to the front when "Orange.exe --clipboard" asks.</summary>
+    [DllImport("user32.dll")]
+    public static extern bool AllowSetForegroundWindow(int processId);
+    public const int ASFW_ANY = -1;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+    public const int DWMWA_CLOAKED = 14;
 }
