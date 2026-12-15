@@ -51,13 +51,23 @@ public partial class App : Application
             return;   // keeps running until the preview timer calls Shutdown
         }
 
-        // "Orange.exe --clipboard" (a shortcut): ask the running Orange to open the clipboard list, then leave.
-        bool openClipboard = e.Args.Contains("--clipboard");
+        // "Orange.exe --clipboard" (a shortcut) or OrangeClipboard.exe (a copy of the launcher, for tools such as
+        // mouse-button utilities that can only start an .exe): ask the running Orange to open the clipboard list.
+        bool clipboardLauncher = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "OrangeClipboard", StringComparison.OrdinalIgnoreCase);
+        bool openClipboard = clipboardLauncher || e.Args.Contains("--clipboard");
         if (openClipboard && EventWaitHandle.TryOpenExisting(OpenClipboardEvent, out var running))
         {
             AllowSetForegroundWindow(ASFW_ANY);   // we were just clicked, so we may hand the foreground over
             running.Set();
             running.Dispose();
+            Shutdown();
+            return;
+        }
+        if (clipboardLauncher)
+        {
+            // Orange isn't running: start the real one (the tray app always runs as Orange.exe) and let it open the list.
+            try { System.Diagnostics.Process.Start(Path.Combine(AppContext.BaseDirectory, "Orange.exe"), "--clipboard"); }
+            catch (Exception ex) { JobRunner.Log($"Clipboard: could not start Orange: {ex.Message}"); }
             Shutdown();
             return;
         }

@@ -70,6 +70,9 @@ Copy-Item 'vendor\ffmpeg\LICENSE' 'publish\tools\licenses\ffmpeg-LICENSE.txt'
 Get-ChildItem 'vendor\pandoc' -Filter 'COPY*' | ForEach-Object { Copy-Item $_.FullName "publish\tools\licenses\pandoc-$($_.Name)" }
 
 $mb = [math]::Round((Get-ChildItem publish -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+# Same launcher under another name: opens the clipboard list (for tools that can only start an .exe, no arguments).
+Copy-Item 'publish\Orange.exe' 'publish\OrangeClipboard.exe'
+
 Write-Host "Published to .\publish ($mb MB)"
 
 if ($NoInstaller) { return }
